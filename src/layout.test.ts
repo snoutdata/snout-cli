@@ -119,3 +119,46 @@ describe('a request lost on the network', () => {
 		assert.equal(tries, 3);
 	});
 });
+
+// 17.4: the edge's "the origin gave no answer" is tried again for a read, never for a write.
+function edge(statuses: Array<{ status: number; body: string }>): { fetcher: typeof fetch; seen: number } {
+	const state = { fetcher: (async () => {
+		state.seen += 1;
+		const next = statuses.shift() ?? { status: 200, body: '{}' };
+		return new Response(next.body, { status: next.status });
+	}) as typeof fetch, seen: 0 };
+	return state;
+}
+const noWait = async (): Promise<void> => {};
+
+test('a read that meets a bare 520 is tried again, and the next answer is the answer', async () => {
+	forgetHosts();
+	const e = edge([{ status: 520, body: '' }, { status: 200, body: '{"ok":true}' }]);
+	const response = await doorFetch('https://e.example', fnRoute('cloud-project-connection'), { method: 'POST', readOnly: true }, e.fetcher, noWait);
+	assert.equal(response.status, 200);
+	assert.equal(e.seen, 2);
+});
+
+test('a write that meets a 520 is not sent again', async () => {
+	forgetHosts();
+	const e = edge([{ status: 520, body: '' }]);
+	const response = await doorFetch('https://f.example', fnRoute('cloud-project-data-api'), { method: 'POST' }, e.fetcher, noWait);
+	assert.equal(response.status, 520);
+	assert.equal(e.seen, 1);
+});
+
+test("a function's own 502 refusal is the answer, even for a read", async () => {
+	forgetHosts();
+	const e = edge([{ status: 502, body: '{"error":"the host did not answer"}' }]);
+	const response = await doorFetch('https://g.example', fnRoute('cloud-project-connection'), { method: 'POST', readOnly: true }, e.fetcher, noWait);
+	assert.equal(response.status, 502);
+	assert.equal(e.seen, 1);
+});
+
+test('a read gives up after the retries and returns the last 520', async () => {
+	forgetHosts();
+	const e = edge([{ status: 520, body: '' }, { status: 520, body: '' }, { status: 520, body: '' }, { status: 200, body: '{}' }]);
+	const response = await doorFetch('https://h.example', fnRoute('cloud-project-connection'), { method: 'POST', readOnly: true }, e.fetcher, noWait);
+	assert.equal(response.status, 520);
+	assert.equal(e.seen, 3);
+});

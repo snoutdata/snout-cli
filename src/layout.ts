@@ -83,6 +83,19 @@ const RETRY_DELAYS_MS = [500, 1500];
 /** Failed before anything was sent: any request may be tried again, a write included. */
 const NOT_SENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
+/** What the edge answers when the origin closed or never answered: Cloudflare's 520-524, and a 502. */
+const EDGE_NO_ANSWER = new Set([502, 520, 521, 522, 523, 524]);
+
+/** Whether a response is one of our functions' own answers (a JSON object with `error`), read off a copy. */
+async function fromFunction(response: Response): Promise<boolean> {
+	try {
+		const parsed = JSON.parse(await response.clone().text()) as unknown;
+		return Boolean(parsed && typeof parsed === 'object' && 'error' in parsed);
+	} catch {
+		return false;
+	}
+}
+
 /** The errno-like code and the words of the deepest cause of a network failure. */
 function networkCause(error: unknown): { code: string; reason: string } {
 	let cursor: unknown = error;
@@ -112,11 +125,20 @@ export async function doorFetch(
 	async function send(old: boolean): Promise<Response> {
 		for (let attempt = 0; ; attempt += 1) {
 			try {
-				return await fetcher(`${base}${old ? route.oldPath : route.path}`, {
+				const response = await fetcher(`${base}${old ? route.oldPath : route.path}`, {
 					method: request.method ?? 'GET',
 					headers: withKey(headers, request.key, old),
 					body: request.body
 				});
+				// 17.4: the edge's own "the origin gave no answer" (520-524, a bare 502) is tried
+				// again like a lost request, for a request that only reads. A function's own
+				// refusal ({ "error": ... }) is an answer, and is never tried again.
+				const delay = RETRY_DELAYS_MS[attempt];
+				if (safe && delay !== undefined && EDGE_NO_ANSWER.has(response.status) && !(await fromFunction(response))) {
+					await wait(delay);
+					continue;
+				}
+				return response;
 			} catch (error) {
 				if (!(error instanceof TypeError)) {
 					throw error;

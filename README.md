@@ -140,6 +140,9 @@ snoutdata products [--ref R]                      # auth, storage, the data API 
 snoutdata products enable|disable auth|storage|data-api|push|realtime [--ref R]
 snoutdata keys [--ref R]                          # the app key and the server key
 snoutdata keys rotate --force [--ref R]           # new keys, breaking every one already issued
+snoutdata keys signing [--ref R]                  # your own keys for user tokens, when your users live in your own system
+snoutdata keys signing set --jwks-url URL | --jwks-file F | --pem-file F [--issuer I] [--audience A]
+snoutdata keys signing clear
 snoutdata domains [--ref R]                       # your own domains in front of the project's API
 snoutdata domains add <hostname>                  # prints the DNS records to publish
 snoutdata domains verify|remove <hostname>

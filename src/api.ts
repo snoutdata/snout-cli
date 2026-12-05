@@ -228,7 +228,7 @@ export async function call<T>(
 	} catch {
 		// Something in front of the control plane can answer with a page of HTML; printing it
 		// filled a terminal with markup. Say what happened instead.
-		throw new ApiError(response.status, unreadableAnswer(response.status, response.statusText, text));
+		throw new ApiError(response.status, unreadableAnswer(response.status, response.statusText, text, { host: new URL(response.url || ACCOUNTS_URL).host, ray: response.headers.get('cf-ray') }));
 	}
 	if (!response.ok) {
 		const message = errorSentence(parsed) ?? `${response.status} ${response.statusText}`;
@@ -348,7 +348,7 @@ export async function databaseToken(ref: string): Promise<DatabaseToken> {
 	try {
 		parsed = text ? JSON.parse(text) : {};
 	} catch {
-		throw new ApiError(response.status, unreadableAnswer(response.status, response.statusText, text));
+		throw new ApiError(response.status, unreadableAnswer(response.status, response.statusText, text, { host: new URL(response.url || ACCOUNTS_URL).host, ray: response.headers.get('cf-ray') }));
 	}
 	if (!response.ok) {
 		const message = errorSentence(parsed) ?? `${response.status} ${response.statusText}`;
@@ -530,9 +530,13 @@ export function errorSentence(parsed: unknown): string | null {
 }
 
 /** A body that is not JSON, as a sentence: never markup. */
-export function unreadableAnswer(status: number, statusText: string, text: string): string {
+export function unreadableAnswer(status: number, statusText: string, text: string, where?: { host?: string; ray?: string | null }): string {
 	if (/^\s*</.test(text) || !text.trim()) {
-		return `SnoutData Cloud answered ${status}${statusText ? ` ${statusText}` : ''} with no message. Try again in a minute.`;
+		// 17.4: the host and Cloudflare's ray id, so a report can be matched to our logs. A bare
+		// "520 <none>" told the user nothing and us nothing either.
+		const words = statusText && statusText !== '<none>' ? ` ${statusText}` : '';
+		const seen = [where?.host, where?.ray ? `ray ${where.ray}` : ''].filter(Boolean).join(', ');
+		return `SnoutData Cloud answered ${status}${words} with no message${seen ? ` (${seen})` : ''}. Try again in a minute.`;
 	}
 	return text.slice(0, 300);
 }

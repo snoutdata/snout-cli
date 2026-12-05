@@ -275,6 +275,11 @@ test('a refusal is a sentence, never a page of markup', async () => {
 	assert.ok(!html.includes('<'), html);
 	assert.match(html, /502 Bad Gateway/);
 	assert.equal(unreadableAnswer(500, '', 'plain words'), 'plain words');
+	// 17.4: Cloudflare's "<none>" is not words, and the host and ray id are named.
+	assert.equal(
+		unreadableAnswer(520, '<none>', '', { host: 'accounts.snoutdata.com', ray: '8f00aa-SJC' }),
+		'SnoutData Cloud answered 520 with no message (accounts.snoutdata.com, ray 8f00aa-SJC). Try again in a minute.'
+	);
 });
 
 test("the server's code is read at the top of the body, or inside the AI gateway's error object", async () => {

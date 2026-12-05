@@ -43,6 +43,7 @@ import * as projects from './commands/projects.js';
 import * as scaleCommand from './commands/scale.js';
 import * as tokens from './commands/tokens.js';
 import * as keys from './commands/keys.js';
+import { signingCommand } from './commands/signingKeys.js';
 import * as functions from './commands/functions.js';
 import * as containers from './commands/containers.js';
 import * as secrets from './commands/secrets.js';
@@ -63,6 +64,7 @@ import { serve as serveMcp } from './commands/mcp.js';
 import { findStack, type LocalStack } from './local.js';
 import { usage } from './commands/usage.js';
 import * as sql from './commands/sql.js';
+import * as logins from './commands/logins.js';
 import { metrics } from './commands/metrics.js';
 import { shards } from './commands/shards.js';
 
@@ -118,7 +120,8 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
 
   snoutdata products [--ref R]             auth, storage, the data API, push and Realtime:
                                            on or off
-  snoutdata products enable|disable auth|storage|data-api|push|realtime [--ref R]
+  snoutdata products enable|disable auth|storage|data-api|push|realtime [--ref R] [--yes]
+                                           data-api first lists the tables it would open
   snoutdata push credentials [--ref R]     push keys: what is set (never the keys)
   snoutdata push credentials set apns --p8 FILE --key-id ID --team-id ID --topic BUNDLE [--environment E]
   snoutdata push credentials set fcm --file service-account.json
@@ -203,6 +206,10 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
 
   snoutdata keys [--ref R]                 the app key and server key
   snoutdata keys rotate --force [--ref R]  new ones, breaking every key already issued
+  snoutdata keys signing [--ref R]         your own keys for user tokens (users in your own system)
+  snoutdata keys signing set --jwks-url URL | --jwks-file F | --pem-file F [--kid K]
+                           [--issuer I] [--audience A]   Realtime accepts tokens they sign
+  snoutdata keys signing clear             only the project's own tokens again
 
   snoutdata teams                          teams you can share a project with
   snoutdata db url [--ref R]               print a connection string
@@ -210,6 +217,10 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
   snoutdata db query "SQL" [--ref R]       run SQL with no psql installed; rows as a table
   snoutdata db run FILE.sql [--ref R]      a .sql file in one transaction, no psql: the first
                                            statement that fails rolls it all back, and says which
+  snoutdata db logins [list|create|rotate|revoke] NAME [--ref R]
+                                           a login for a service, with only the grants it needs:
+                                           create NAME --select a,b --insert c --update c --delete d
+                                           [--statement-timeout 10s]; the password is shown once
   snoutdata db slow [--limit 10] [--ref R]   the statements that took the most time in all
   snoutdata db reset-password [--grace MINUTES] [--ref R]
                                            a new password, on the other of the project's two
@@ -385,6 +396,14 @@ async function run(args: ParsedArgs): Promise<number> {
 	for (const flag of SHARDS_ONLY) {
 		// `projects scale` asks before it changes anything, so it takes --yes too.
 		if (flag === 'yes' && group === 'projects' && action === 'scale') {
+			continue;
+		}
+		// `products enable data-api` asks before opening tables row level security does not guard.
+		if (flag === 'yes' && group === 'products' && action === 'enable') {
+			continue;
+		}
+		// `db logins revoke` asks before it removes a login.
+		if (flag === 'yes' && group === 'db' && action === 'logins') {
 			continue;
 		}
 		if (args.flags[flag] !== undefined && group !== 'cluster') {
@@ -853,6 +872,16 @@ async function run(args: ParsedArgs): Promise<number> {
 				case 'rotate':
 					await keys.rotate(ref(), { force: flagBoolean(args, 'force') });
 					return 0;
+				case 'signing':
+					await signingCommand(ref(), rest, {
+						jwksUrl: flagString(args, 'jwks-url'),
+						jwksFile: flagString(args, 'jwks-file'),
+						pemFile: flagString(args, 'pem-file'),
+						kid: flagString(args, 'kid'),
+						issuer: flagString(args, 'issuer'),
+						audience: flagString(args, 'audience')
+					});
+					return 0;
 				default:
 					throw new UsageError(`unknown command: keys ${action}`);
 			}
@@ -863,7 +892,7 @@ async function run(args: ParsedArgs): Promise<number> {
 				return 0;
 			}
 			if (action === 'enable' || action === 'disable') {
-				await manage.setProductCommand(ref(), manage.parseProduct(rest[0]), action === 'enable');
+				await manage.setProductCommand(ref(), manage.parseProduct(rest[0]), action === 'enable', { yes: flagBoolean(args, 'yes') });
 				return 0;
 			}
 			throw new UsageError(`unknown command: products ${action}. products [enable|disable ${manage.PRODUCTS.join('|')}]`);
@@ -1079,6 +1108,18 @@ async function run(args: ParsedArgs): Promise<number> {
 					}
 					return sql.run(ref(), rest[0]);
 				}
+				case 'logins':
+					await logins.logins(ref(), rest[0], rest[1], {
+						grants: {
+							select: logins.tableList(flagString(args, 'select')),
+							insert: logins.tableList(flagString(args, 'insert')),
+							update: logins.tableList(flagString(args, 'update')),
+							delete: logins.tableList(flagString(args, 'delete'))
+						},
+						timeout: logins.checkTimeout(flagString(args, 'statement-timeout')),
+						yes: flagBoolean(args, 'yes')
+					});
+					return 0;
 				case 'slow':
 					return sql.slow(ref(), { limit: limitFlag(10) });
 				case 'reset-password':

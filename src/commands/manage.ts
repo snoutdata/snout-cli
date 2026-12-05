@@ -11,7 +11,9 @@
 
 import * as api from '../api.js';
 import { UsageError } from '../args.js';
-import { fail } from '../failure.js';
+import { CliFailure, fail } from '../failure.js';
+import { canAsk } from '../interactive.js';
+import { createInterface } from 'node:readline/promises';
 import { bold, dim, emit, isJsonMode, say, table } from '../output.js';
 import { restoreReason } from '../mcp.js';
 
@@ -60,8 +62,55 @@ export function parseProduct(word: string | undefined): Product {
 	return product as Product;
 }
 
-/** Turn one on or off. It is a DESIRE: the host starts it within about a minute. */
-export async function setProduct(ref: string, product: Product, enabled: boolean): Promise<{ ref: string; product: Product; enabled: boolean; note: string }> {
+/** One relation the data API would open with nothing to limit its rows (feedback 17.1). */
+export interface OpenTable {
+	schema: string;
+	name: string;
+	kind: string;
+	roles: string[];
+}
+
+const KIND: Record<string, string> = { r: 'table', p: 'partitioned table', v: 'view', m: 'materialized view', f: 'foreign table' };
+
+/** The server's 409 `open-tables` (or 503 `open-tables-unchecked`), read off an ApiError; null for anything else. */
+export function openTablesRefusal(error: unknown): { code: 'open-tables' | 'open-tables-unchecked'; message: string; tables: OpenTable[] } | null {
+	if (!(error instanceof api.ApiError)) {
+		return null;
+	}
+	if (error.serverCode !== 'open-tables' && error.serverCode !== 'open-tables-unchecked') {
+		return null;
+	}
+	const body = error.body as { tables?: unknown } | undefined;
+	const tables = Array.isArray(body?.tables) ? (body.tables as OpenTable[]) : [];
+	return { code: error.serverCode, message: error.message, tables };
+}
+
+/** The list as a table, for stderr before the question. */
+export function openTablesListing(tables: OpenTable[]): string {
+	return table([
+		['TABLE', 'KIND', 'REACHABLE BY'],
+		...tables.map((t) => [`${t.schema}.${t.name}`, KIND[t.kind] ?? t.kind, t.roles.join(', ')]),
+	]);
+}
+
+async function confirmYesNo(question: string): Promise<boolean> {
+	const rl = createInterface({ input: process.stdin, output: process.stderr });
+	try {
+		const answer = (await rl.question(`${question} [y/N] `)).trim().toLowerCase();
+		return answer === 'y' || answer === 'yes';
+	} finally {
+		rl.close();
+	}
+}
+
+/** Turn one on or off. It is a DESIRE: the host starts it within about a minute. `confirmOpenTables`
+ *  switches the data API on even when tables would be open (the server lists them otherwise). */
+export async function setProduct(
+	ref: string,
+	product: Product,
+	enabled: boolean,
+	options: { confirmOpenTables?: boolean } = {}
+): Promise<{ ref: string; product: Product; enabled: boolean; note: string }> {
 	if (product === 'auth') {
 		const answer = await api.call<{ note?: string }>('cloud-project-auth', { ref, action: enabled ? 'enable' : 'disable' });
 		return { ref, product, enabled, note: answer.note ?? (enabled ? 'Auth starts within a minute.' : 'Auth stops. Your users stay in the auth schema.') };
@@ -86,7 +135,10 @@ export async function setProduct(ref: string, product: Product, enabled: boolean
 			note: enabled ? 'Realtime starts within a minute, when the host picks up the change.' : 'Realtime is off. Your publication and tables stay as they are.'
 		};
 	}
-	await api.call(product === 'storage' ? 'cloud-project-storage' : 'cloud-project-data-api', { ref, enable: enabled });
+	await api.call(
+		product === 'storage' ? 'cloud-project-storage' : 'cloud-project-data-api',
+		product === 'data-api' && enabled && options.confirmOpenTables === true ? { ref, enable: enabled, confirmOpenTables: true } : { ref, enable: enabled }
+	);
 	return { ref, product, enabled, note: enabled ? `${product} starts within a minute, when the host picks up the change.` : `${product} is off.` };
 }
 
@@ -121,8 +173,35 @@ export async function productsCommand(ref: string): Promise<void> {
 	});
 }
 
-export async function setProductCommand(ref: string, product: Product, enabled: boolean): Promise<void> {
-	const result = await setProduct(ref, product, enabled);
+export async function setProductCommand(
+	ref: string,
+	product: Product,
+	enabled: boolean,
+	options: { yes?: boolean; ask?: (question: string) => Promise<boolean> } = {}
+): Promise<void> {
+	let result: Awaited<ReturnType<typeof setProduct>>;
+	try {
+		result = await setProduct(ref, product, enabled, { confirmOpenTables: product === 'data-api' && enabled && options.yes === true });
+	} catch (error) {
+		const refusal = product === 'data-api' && enabled ? openTablesRefusal(error) : null;
+		if (!refusal) {
+			throw error;
+		}
+		// 17.1: the server named what the data API would open. A person sees the list and is
+		// asked; a script without --yes stops here with the same list in its JSON.
+		if (!options.ask && !canAsk()) {
+			throw new CliFailure('conflict', `${refusal.message}\nRun it again with --yes to turn it on anyway.`, { ref, code: refusal.code, tables: refusal.tables });
+		}
+		process.stderr.write(`${refusal.message}\n`);
+		if (refusal.tables.length > 0) {
+			process.stderr.write(`${openTablesListing(refusal.tables)}\n`);
+		}
+		const ask = options.ask ?? confirmYesNo;
+		if (!(await ask('Turn on the data API anyway?'))) {
+			throw new CliFailure('failed', 'The data API stays off. Nothing was changed.', { ref, code: refusal.code, tables: refusal.tables });
+		}
+		result = await setProduct(ref, product, enabled, { confirmOpenTables: true });
+	}
 	emit(result, () => say(result.note));
 }
 

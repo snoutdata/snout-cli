@@ -92,6 +92,9 @@ export const COMMANDS = [
 	{ name: 'secrets unset', summary: 'Remove one', flags: ['--ref'] },
 	{ name: 'keys', summary: 'The app key and server key for a project', flags: ['--ref'] },
 	{ name: 'keys rotate', summary: 'New keys, breaking every one already issued', flags: ['--ref', '--force'] },
+	{ name: 'keys signing', summary: 'The public keys your backend signs user tokens with, when your users live in your own system', flags: ['--ref'] },
+	{ name: 'keys signing set', summary: 'Accept tokens signed with your own keys (RS256, ES256, EdDSA) in Realtime; replaces what was set', flags: ['--ref', '--jwks-url', '--jwks-file', '--pem-file', '--kid', '--issuer', '--audience'] },
+	{ name: 'keys signing clear', summary: "Accept only the project's own tokens again", flags: ['--ref'] },
 	{ name: 'teams', summary: 'Teams this account belongs to', flags: [] },
 	{ name: 'link', summary: 'Point this folder at a project, and at the profile it was linked with', flags: ['--ref', '--profile'] },
 	{ name: 'usage', summary: 'Size and compute against the plan limit; --tables adds the largest tables', flags: ['--ref', '--days', '--history', '--tables', '--limit'] },
@@ -324,6 +327,12 @@ const FLAG_HELP: Record<string, string> = {
 	'--sample-ms': 'How long to measure write rates over, in ms (default: the advice_sample_ms setting; 0 skips them)',
 	'--ack-timeout-ms':'How long a cutover waits for every router to acknowledge it',
 	'--copy-mb-per-s': 'The copy rate a plan estimates with (chosen, not measured)',
+	'keys signing set --jwks-url': 'An https URL serving your JWKS, fetched and cached by Realtime',
+	'keys signing set --jwks-file': 'A JSON file holding your JWKS, or one public JWK',
+	'keys signing set --pem-file': 'A PEM public key (RSA 2048+, EC P-256 or Ed25519), turned into a JWK here',
+	'keys signing set --kid': "The key's id for --pem-file; tokens name it in their header (default: its thumbprint)",
+	'keys signing set --issuer': 'The iss your tokens must carry; any when left out',
+	'keys signing set --audience': 'The aud your tokens must carry; any when left out',
 	'db allow add --note': 'What the entry is for, such as "office" or "Fargate NAT", up to 200 characters',
 	'--level': "full (everything the project password can do) or read (reads the project's own tables, never the auth or storage schemas, and writes nothing). Default read"
 };

@@ -45,8 +45,13 @@ const LIVE: SqlHost = {
 	open: (target) => PgSession.open(target)
 };
 
+/** `withDatabase` for another command (`db logins`): the same connection, the target handed to `work`. */
+export function onDatabase<T>(ref: string, work: (session: SqlSession, target: PgTarget) => Promise<T>, host: SqlHost = LIVE): Promise<T> {
+	return withDatabase(ref, host, work);
+}
+
 /** Connect to the project's database, run `work`, and close, failing in a sentence when it cannot connect. */
-async function withDatabase<T>(ref: string, host: SqlHost, work: (session: SqlSession) => Promise<T>): Promise<T> {
+async function withDatabase<T>(ref: string, host: SqlHost, work: (session: SqlSession, target: PgTarget) => Promise<T>): Promise<T> {
 	const details = await host.connection(ref);
 	if (details.state === 'paused') {
 		throw pausedFailure(ref);
@@ -72,7 +77,7 @@ async function withDatabase<T>(ref: string, host: SqlHost, work: (session: SqlSe
 		throw error;
 	}
 	try {
-		return await work(session);
+		return await work(session, target);
 	} finally {
 		// Closing with a transaction still open is what rolls it back.
 		session.close();

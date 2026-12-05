@@ -26,6 +26,13 @@ export class UsageError extends Error {}
 
 /** Flags that take a value. Everything else is a boolean. */
 const VALUED = new Set([
+	// `db logins create NAME --select a,b --insert c --update c --delete d --statement-timeout 10s`:
+	// the tables a service login may use, and how long one statement of it may run (17.2).
+	'select',
+	'insert',
+	'update',
+	'delete',
+	'statement-timeout',
 	'name',
 	// `ai routes set chat --models a,b --sort price`: the order a route tries its models in.
 	'sort',
@@ -114,6 +121,14 @@ const VALUED = new Set([
 	'level',
 	// `db allow add 203.0.113.0/24 --note "office"`: what an allow-list entry is for.
 	'note',
+	// `keys signing set --jwks-url U | --jwks-file F | --pem-file F [--kid K] --issuer I --audience A`:
+	// a project's own signing keys (461). Public keys only; a file holding a private one is refused.
+	'jwks-url',
+	'jwks-file',
+	'pem-file',
+	'kid',
+	'issuer',
+	'audience',
 	// `db reset-password --grace 60`: how many minutes the old password keeps working (0 to 1440).
 	'grace',
 	// `shards --admin <url>`: a standalone Lepis router's admin API, with no SnoutData account.
