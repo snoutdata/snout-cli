@@ -233,6 +233,7 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
   snoutdata db access revoke EMAIL|ROLE    take it away
   snoutdata db token [--ref R]             a password for user snout_token: you, for an hour
   snoutdata db pool [transaction|session] [--ref R]   how connections reach the database (a pool, or each its own)
+  snoutdata db pool clients N|default      how many clients may connect at once (up to 5,000; 500 on Free)
   snoutdata db allow [list] [--ref R]      the addresses that may connect (empty: every address)
   snoutdata db allow add CIDR [--note TEXT]   an address or a range, such as 203.0.113.0/24
   snoutdata db allow remove CIDR | clear   take one off, or let every address in again
