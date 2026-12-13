@@ -200,6 +200,8 @@ function operations(): McpOperations {
 		// The same function the dashboard's Scale and `projects scale` call; without apply, its preview.
 		scaleProject: (ref, instances, apply) =>
 			api.call('cloud-project-spread', apply ? { ref, instances } : { ref, preview: true, ...(instances === undefined ? {} : { instances }) }),
+		// The same function the dashboard's Autoscale card and `projects autoscale` call.
+		autoscaleProject: (ref, set) => api.call('cloud-project-autoscale', set ? { ref, set } : { ref }),
 		connection: (ref) => api.connection(ref),
 		// The result-returning half, never the printing one: stdout is the JSON-RPC wire
 		// here, and a command that writes to it corrupts the protocol.

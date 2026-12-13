@@ -222,7 +222,7 @@ snoutdata ai routes                       # one name for several models, tried i
 snoutdata ai routes set <name> --models a,b [--sort price]
 snoutdata ai routes remove <name>
 snoutdata ai keys                         # keys a server calls the gateway with
-snoutdata ai keys create --name N [--models a,b] [--expires DAYS]   # shown once
+snoutdata ai keys create --name N [--models a,b] [--expires DAYS] [--env] [--copy]   # shown once
 snoutdata ai keys revoke <id>
 snoutdata ai budgets
 snoutdata ai budgets set project|users --amount 5 [--period day|month] [--soft]

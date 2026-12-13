@@ -160,6 +160,16 @@ const VALUED = new Set([
 	'interval-ms',
 	// `projects scale <ref> --instances N`: how many instances of the app's API.
 	'instances',
+	// `projects autoscale <ref> --instances-min N ...`: the range and the rules it scales by itself within.
+	'instances-min',
+	'instances-max',
+	'size-up-minutes',
+	'size-down-hours',
+	'size-down-memory-pct',
+	'instances-up-cpu',
+	'instances-up-minutes',
+	'instances-down-cpu',
+	'instances-down-hours',
 	'range',
 	'node',
 	'value',
@@ -280,7 +290,7 @@ const KNOWN_BOOLEANS = new Set([
 	// `--quiet`: drop the commentary, keep the answer and keep the errors. Wired 2026-09-06;
 	// it parsed and did nothing before.
 	'quiet',
-	// `--yes`: only `shards` and `projects scale` read it. Their operations ask a person
+	// `--yes`: only `shards`, `projects scale` and `projects autoscale` read it. Their operations ask a person
 	// first and refuse anything else unless it is passed. Every other command refuses it
 	// (main.ts, SHARDS_ONLY), since a yes that confirms nothing would tell a script author it
 	// had; the command that needs a confirmation says which flag it wants (`db restore --force`).
@@ -307,7 +317,10 @@ const KNOWN_BOOLEANS = new Set([
 	// email rather than by a provider name. Same loopback and same PKCE exchange as the rest;
 	// only the URL the browser is sent to is asked for rather than built.
 	'sso',
+	// `ai keys create --env`: print the app's settings (base URL, key, model) as .env lines.
 	'env',
+	// `ai keys create --copy`: the new key (or with --env, its lines) to the clipboard, never printed.
+	'copy',
 	// `db push`: find out, and change nothing. Its own flag rather than the absence of a
 	// --yes, because the safe thing should be the easy thing to type.
 	'dry-run',
@@ -340,7 +353,11 @@ const KNOWN_BOOLEANS = new Set([
 	// `realtime inspect --watch`: keep printing what changes.
 	'watch',
 	// `ai budgets set ... --soft`: warn in the log when it is passed, instead of refusing.
-	'soft'
+	'soft',
+	// `projects autoscale --on|--off`: whether the project scales by itself. (`--reset KEY` there is
+	// the bare `reset` above, with the key as a word after the command.)
+	'on',
+	'off'
 ]);
 
 function splitFlag(arg: string): [string, string | undefined] {

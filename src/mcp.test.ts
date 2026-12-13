@@ -11,6 +11,7 @@ function operations(over: Partial<McpOperations> = {}): McpOperations {
 		createProject: async (input) => ({ ref: 'c3hnp8w5y2qkd', name: input.name }),
 		setProjectState: async (verb, ref) => ({ verb, ref, changed: true }),
 		scaleProject: async (ref, instances, apply) => ({ ref, instances, apply }),
+		autoscaleProject: async (ref, set) => ({ autoscale: { ref, open: true, on: false }, ...(set ? { applied: set } : {}) }),
 		connection: async (ref) => ({ uri: `postgres://${ref}_owner:secret@${ref}.db.snoutdata.com/${ref}`, state: 'ready', wakesInstantly: true }),
 		pushMigrations: async (ref, options) => ({ ref, applied: options.dryRun ? [] : ['001-a.sql'] }),
 		usage: async (ref, days) => ({ ref, days: days ?? 30, storage: { state: 'ok' } }),
@@ -776,4 +777,21 @@ test('scale_project only plans without confirm, applies with it, and checks the 
 	assert.equal(JSON.parse(text(await call('scale_project', { ref: 'b7kq2m9xt4rvz', confirm: true }))).apply, false);
 	assert.ok(isError(await call('scale_project', { ref: 'b7kq2m9xt4rvz', instances: 4 })));
 	assert.ok(isError(await call('scale_project', { instances: 2 })));
+});
+
+test('autoscale_project reads without set, only shows a change without confirm, applies with it, and checks the set', async () => {
+	assert.deepEqual(JSON.parse(text(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz' }))), { autoscale: { ref: 'b7kq2m9xt4rvz', open: true, on: false } });
+	const shown = JSON.parse(text(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: { on: true, instancesMax: 2 } })));
+	assert.equal(shown.applied, undefined);
+	assert.deepEqual(shown.wouldSet, { on: true, instancesMax: 2 });
+	const applied = JSON.parse(text(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: { on: true, sizeDownHours: null }, confirm: true })));
+	assert.deepEqual(applied.applied, { on: true, sizeDownHours: null });
+	assert.ok(isError(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: { instancesMax: 2.5 }, confirm: true })));
+	assert.ok(isError(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: { copies: 2 }, confirm: true })));
+	assert.ok(isError(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: { on: 'yes' } })));
+	assert.ok(isError(await call('autoscale_project', { ref: 'b7kq2m9xt4rvz', set: {} })));
+	assert.ok(isError(await call('autoscale_project', { set: { on: true } })));
+	// scale_project's schema is as it was: the new tool adds, it changes nothing an agent already calls.
+	const scale = TOOLS.find((tool) => tool.name === 'scale_project')!;
+	assert.deepEqual(Object.keys((scale.inputSchema as { properties: Record<string, unknown> }).properties), ['ref', 'instances', 'confirm']);
 });

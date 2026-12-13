@@ -14,6 +14,7 @@
  * argv is in the shell history and in `ps`.
  */
 
+import { spawn, type ChildProcess } from 'node:child_process';
 import * as api from '../api.js';
 import { UsageError } from '../args.js';
 import { CliFailure, codeForStatus } from '../failure.js';
@@ -377,7 +378,7 @@ export async function addModel(ref: string, given: string | undefined, options: 
 		pending = body;
 	}
 
-	const built = modelBody({ provider: providerName, upstream, input: options.priceIn, output: options.priceOut, caching: source.caching, enabled: true, access: 'everyone' });
+	const built = modelBody({ provider: providerName, upstream, input: options.priceIn, output: options.priceOut, caching: source.caching, enabled: true, access: 'everyone', kind: source.kind });
 	if ('problem' in built) {
 		throw new UsageError(built.problem.replace('input and the output rate', '--price-in and --price-out'));
 	}
@@ -533,7 +534,35 @@ export async function listKeys(ref: string): Promise<void> {
 	});
 }
 
-export async function createKey(ref: string, options: { name?: string; models?: string; expiresDays?: number }): Promise<void> {
+/** The clipboard command of this machine, first one that runs; the text goes in on stdin, never argv. */
+const CLIPBOARDS: Partial<Record<NodeJS.Platform, [string, ...string[]][]>> = {
+	darwin: [['pbcopy']],
+	win32: [['clip']],
+	linux: [['wl-copy'], ['xclip', '-selection', 'clipboard'], ['xsel', '--clipboard', '--input']]
+};
+
+function runWithInput(command: string, args: string[], text: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const child: ChildProcess = spawn(command, args, { stdio: ['pipe', 'ignore', 'ignore'] });
+		child.once('error', () => resolve(false));
+		child.once('close', (code: number | null) => resolve(code === 0));
+		child.stdin?.end(text);
+	});
+}
+
+async function toClipboard(text: string): Promise<boolean> {
+	for (const [command, ...args] of CLIPBOARDS[process.platform] ?? CLIPBOARDS.linux ?? []) {
+		if (await runWithInput(command, args, text)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+export async function createKey(
+	ref: string,
+	options: { name?: string; models?: string; expiresDays?: number; env?: boolean; copy?: boolean }
+): Promise<void> {
 	if (!options.name) {
 		throw new UsageError('ai keys create needs --name: what the key is for, shown in ai keys');
 	}
@@ -547,8 +576,25 @@ export async function createKey(ref: string, options: { name?: string; models?: 
 		...(options.expiresDays !== undefined ? { expires_in: options.expiresDays * 86_400 } : {})
 	});
 	const state = await readState(ref);
+	const lines = [`OPENAI_BASE_URL=${state.ai.endpoint}`, `OPENAI_API_KEY=${made.key}`];
+	if (made.models?.length === 1) {
+		lines.push(`OPENAI_MODEL=${made.models[0]}`);
+	}
+	const shown = options.env ? lines.join('\n') : made.key;
+	if (options.copy && !(await toClipboard(`${shown}\n`))) {
+		// Made already: the key is printed rather than lost, with why.
+		warn('No clipboard command answered here (pbcopy, clip, wl-copy, xclip or xsel), so it is printed below.');
+		options.copy = false;
+	}
 	emit({ ...made, endpoint: state.ai.endpoint }, () => {
-		process.stdout.write(`${made.key}\n`);
+		if (options.copy) {
+			say(`${options.env ? 'Its .env lines are' : 'The key is'} on the clipboard; it is not printed.`);
+		} else {
+			process.stdout.write(`${shown}\n`);
+		}
+		if (options.env) {
+			return;
+		}
 		say('');
 		say(`${bold(made.name)}: ${made.models ? `for ${made.models.join(', ')}` : 'for every model'}, ${made.expires_at ? `until ${when(made.expires_at)}` : 'until revoked'}.`);
 		say('This is the only time it is shown: only its hash is kept. It is a server\'s key; a browser calls with the app key and a signed-in user instead.');

@@ -41,6 +41,8 @@ import { dim, emit, emitFailure, isJsonMode, say, setJsonMode, setQuiet, warn } 
 import { login } from './commands/login.js';
 import * as projects from './commands/projects.js';
 import * as scaleCommand from './commands/scale.js';
+import * as autoscaleCommand from './commands/autoscale.js';
+import { AUTOSCALE_FLAGS, AUTOSCALE_KEYS } from './autoscale.js';
 import * as tokens from './commands/tokens.js';
 import * as keys from './commands/keys.js';
 import { signingCommand } from './commands/signingKeys.js';
@@ -113,6 +115,13 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
                                            more capacity for your app's API (auth, the data API,
                                            the router): N instances; shows the plan
                                            and asks first. Without --instances, what your plan allows
+  snoutdata projects autoscale [REF] [--on|--off] [--instances-min N] [--instances-max N]
+                                   [--size-up-minutes N] [--size-down-hours N] [--size-down-memory-pct N]
+                                   [--instances-up-cpu N] [--instances-up-minutes N]
+                                   [--instances-down-cpu N] [--instances-down-hours N]
+                                   [--reset KEY[,KEY]|all] [--yes]
+                                           whether it scales by itself, and how; without a flag,
+                                           the policy. Shows the change and asks first
   snoutdata link --ref R                   write .snoutdata/project.json here
   snoutdata link --local [NAME|FOLDER]     use a local project (Studio's, or a snout-stack folder) here
 
@@ -396,7 +405,7 @@ async function run(args: ParsedArgs): Promise<number> {
 	// nothing and a token on argv is the thing args.ts refuses, so they stay refused there.
 	for (const flag of SHARDS_ONLY) {
 		// `projects scale` asks before it changes anything, so it takes --yes too.
-		if (flag === 'yes' && group === 'projects' && action === 'scale') {
+		if (flag === 'yes' && group === 'projects' && (action === 'scale' || action === 'autoscale')) {
 			continue;
 		}
 		// `products enable data-api` asks before opening tables row level security does not guard.
@@ -642,6 +651,25 @@ async function run(args: ParsedArgs): Promise<number> {
 					const wanted = flagString(args, 'instances');
 					await scaleCommand.scale(flagString(args, 'ref') ?? rest[0] ?? ref(), {
 						instances: wanted === undefined ? undefined : scaleCommand.parseInstances(wanted),
+						yes: flagBoolean(args, 'yes')
+					});
+					return 0;
+				}
+				case 'autoscale': {
+					// `--reset` is bare, so the keys it names are words after the command; the other word is the ref.
+					const words = flagBoolean(args, 'reset') ? autoscaleCommand.resetWords(rest) : { reset: [], rest };
+					if (flagBoolean(args, 'reset') && words.reset.length === 0) {
+						throw new UsageError(autoscaleCommand.AUTOSCALE_SAYS.resetWhich);
+					}
+					const values: Partial<Record<(typeof AUTOSCALE_KEYS)[number], string>> = {};
+					for (const key of AUTOSCALE_KEYS) {
+						const value = flagString(args, AUTOSCALE_FLAGS[key]);
+						if (value !== undefined) {
+							values[key] = value;
+						}
+					}
+					await autoscaleCommand.autoscale(flagString(args, 'ref') ?? words.rest[0] ?? ref(), {
+						set: autoscaleCommand.parseAutoscaleFlags({ on: flagBoolean(args, 'on'), off: flagBoolean(args, 'off'), values, reset: words.reset }),
 						yes: flagBoolean(args, 'yes')
 					});
 					return 0;
@@ -1014,7 +1042,13 @@ async function run(args: ParsedArgs): Promise<number> {
 						return 0;
 					}
 					if (verb === 'create') {
-						await ai.createKey(ref(), { name: flagString(args, 'name'), models: flagString(args, 'models'), expiresDays: flagNumber(args, 'expires') });
+						await ai.createKey(ref(), {
+							name: flagString(args, 'name'),
+							models: flagString(args, 'models'),
+							expiresDays: flagNumber(args, 'expires'),
+							env: flagBoolean(args, 'env'),
+							copy: flagBoolean(args, 'copy')
+						});
 						return 0;
 					}
 					if (verb === 'revoke') {

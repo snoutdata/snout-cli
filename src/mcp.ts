@@ -45,6 +45,7 @@
  * the cluster it was made against, so a plan for one project never confirms a run on another.
  */
 
+import { AUTOSCALE_KEYS, checkSet } from './autoscale.js';
 import { isFinished, type Job, type OpBody, type Plan, type ShardsClient } from './shardsClient.js';
 
 /** What the tools need from the outside world. Every one of these is impure. */
@@ -55,6 +56,8 @@ export interface McpOperations {
 	setProjectState(verb: 'pause' | 'resume' | 'delete', ref: string): Promise<unknown>;
 	/** Scale's plan for `instances` (or, with none, what the plan allows), or with apply the change itself (`cloud-project-spread`). */
 	scaleProject(ref: string, instances: number | undefined, apply: boolean): Promise<unknown>;
+	/** The autoscale policy, or with `set` the change itself, answering the new policy (`cloud-project-autoscale`). */
+	autoscaleProject(ref: string, set?: Record<string, number | boolean | null>): Promise<unknown>;
 	connection(ref: string): Promise<{ uri: string; state: string; wakesInstantly: boolean }>;
 	pushMigrations(ref: string, options: { dir?: string; dryRun?: boolean }): Promise<unknown>;
 	usage(ref: string, days?: number): Promise<unknown>;
@@ -297,6 +300,22 @@ export const TOOLS: readonly ToolDefinition[] = [
 		description:
 			"More capacity for a project's app API (auth, the data API and the router): 1 to 3 instances of it take its calls. The database is not copied by this, and it is not failover: keeping a project running is the cloud's job on every plan. Without instances, says how many it runs now and how many the plan allows. Without confirm: true it only returns the plan for that number and changes nothing: show it to the user, and when they agree call again with confirm: true. A refusal (the plan, not open yet, a sharded project, no room) comes back in a sentence to show as it is.",
 		inputSchema: object({ ref: STRING, instances: { type: 'integer', enum: [1, 2, 3] }, confirm: { type: 'boolean' } }, ['ref'])
+	},
+	{
+		name: 'autoscale_project',
+		description:
+			"Whether a project scales by itself, and how: autoscale on or off, the range of app API instances (instancesMin, instancesMax), and each rule's threshold (a dedicated project also steps its server size: sizeUpMinutes, sizeDownHours, sizeDownMemoryPct; instances: instancesUpCpuPct, instancesUpMinutes, instancesDownCpuPct, instancesDownHours). Without set, returns the policy with each default and its bounds. With set, a key left out is unchanged and null puts it back to its default; without confirm: true it only returns the policy and the change asked for, and changes nothing: show it to the user, and when they agree call again with confirm: true. While autoscale is on, scale_project's count is the policy's to move between instancesMin and instancesMax. When the answer says open: false, autoscale is not available yet. A refusal (a value outside its bounds, no write access) comes back in a sentence to show as it is.",
+		inputSchema: object(
+			{
+				ref: STRING,
+				set: object({
+					on: { type: 'boolean' },
+					...Object.fromEntries(AUTOSCALE_KEYS.map((key) => [key, { type: ['integer', 'null'] }]))
+				}),
+				confirm: { type: 'boolean' }
+			},
+			['ref']
+		)
 	},
 	{
 		name: 'resume_project',
@@ -930,6 +949,7 @@ async function callTool(
 		'pause_project',
 		'resume_project',
 		'scale_project',
+		'autoscale_project',
 		'delete_project',
 		'push_migrations',
 		'usage',
@@ -1005,6 +1025,28 @@ async function callTool(
 				// No surprise changes: without confirm, the plan only.
 				const apply = args.confirm === true && instances !== undefined;
 				return said(id, await operations.scaleProject(ref!, instances, apply));
+			}
+			case 'autoscale_project': {
+				if (args.set === undefined) {
+					return said(id, await operations.autoscaleProject(ref!));
+				}
+				if (!args.set || typeof args.set !== 'object' || Array.isArray(args.set)) {
+					return said(id, 'set is an object of the settings to change.', true);
+				}
+				const set = args.set as Record<string, number | boolean | null>;
+				const wrong = checkSet(set);
+				if (wrong) {
+					return said(id, wrong, true);
+				}
+				// No surprise changes: without confirm, the policy as it stands and the change asked for.
+				if (args.confirm !== true) {
+					return said(id, {
+						...(await operations.autoscaleProject(ref!) as Record<string, unknown>),
+						wouldSet: set,
+						note: 'Nothing was changed. Show the user this change; when they agree, call again with confirm: true.'
+					});
+				}
+				return said(id, await operations.autoscaleProject(ref!, set));
 			}
 			case 'usage': {
 				const days = typeof args.days === 'number' ? args.days : undefined;
