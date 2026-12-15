@@ -119,6 +119,8 @@ const VALUED = new Set([
 	'since',
 	// `db access grant EMAIL --level full|read`: what a person may do in the database.
 	'level',
+	// `db cdc enable --wal-keep 20GB`: the change log a client that fell behind may hold.
+	'wal-keep',
 	// `db allow add 203.0.113.0/24 --note "office"`: what an allow-list entry is for.
 	'note',
 	// `keys signing set --jwks-url U | --jwks-file F | --pem-file F [--kid K] --issuer I --audience A`:
@@ -327,6 +329,8 @@ const KNOWN_BOOLEANS = new Set([
 	// `db push`: run a new migration that sorts BEFORE one already applied. Refused
 	// otherwise, because it gives this database a history no fresh one will have.
 	'out-of-order',
+	// `db cdc disable --drop-slots`: the change data capture slots go with the login.
+	'drop-slots',
 	// `mcp`: let the agent's delete_project actually delete. Off by default, and the tool
 	// is listed either way so the agent can say what it wanted rather than invent.
 	'allow-delete',

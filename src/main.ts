@@ -52,6 +52,7 @@ import * as secrets from './commands/secrets.js';
 import * as db from './commands/db.js';
 import { accessCommand, tokenCommand } from './commands/dbAccess.js';
 import { allowCommand } from './commands/dbAllow.js';
+import { cdcCommand } from './commands/dbCdc.js';
 import { poolCommand } from './commands/dbPool.js';
 import * as manage from './commands/manage.js';
 import { sitesCommand } from './commands/sites.js';
@@ -246,6 +247,9 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
   snoutdata db allow [list] [--ref R]      the addresses that may connect (empty: every address)
   snoutdata db allow add CIDR [--note TEXT]   an address or a range, such as 203.0.113.0/24
   snoutdata db allow remove CIDR | clear   take one off, or let every address in again
+  snoutdata db cdc [--ref R]               change data capture: how Debezium connects, and each slot
+  snoutdata db cdc enable [--wal-keep 20GB]   turn it on, and print its login's password once
+  snoutdata db cdc password | wal-keep SIZE | disable [--drop-slots]
   snoutdata db export [--ref R] [--out FILE]   take a copy, and download it
   snoutdata db export --status [--ref R]       what the last copy is doing
   snoutdata db push [--dir migrations] [--dry-run]   run the .sql files, once each
@@ -1175,6 +1179,10 @@ async function run(args: ParsedArgs): Promise<number> {
 				case 'allow':
 					// The addresses that may connect to the database (359); empty is everyone.
 					await allowCommand(ref(), rest, { note: flagString(args, 'note') });
+					return 0;
+				case 'cdc':
+					// Change data capture (482): a login of its own for logical replication clients.
+					await cdcCommand(ref(), rest, { walKeep: flagString(args, 'wal-keep'), dropSlots: flagBoolean(args, 'drop-slots') });
 					return 0;
 				case 'push':
 					// --dry-run is its own flag rather than the absence of a --yes, because

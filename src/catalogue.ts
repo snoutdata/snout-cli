@@ -120,6 +120,11 @@ export const COMMANDS = [
 	{ name: 'db allow add', args: '<cidr>', summary: 'Let an IPv4 or IPv6 address or range connect (at most 50 entries); again with --note changes its note', flags: ['--ref', '--note'] },
 	{ name: 'db allow remove', args: '<cidr>', summary: 'Take an address or range off the list', flags: ['--ref'] },
 	{ name: 'db allow clear', summary: 'Empty the list, so every address may connect again', flags: ['--ref'] },
+	{ name: 'db cdc', summary: 'Change data capture: whether it is on, how a client such as Debezium connects, and what each slot holds', flags: ['--ref'] },
+	{ name: 'db cdc enable', summary: 'Turn it on, and print the password of its own login once', flags: ['--ref', '--wal-keep'] },
+	{ name: 'db cdc password', summary: 'A new password for that login; the old one stops within seconds', flags: ['--ref'] },
+	{ name: 'db cdc wal-keep', args: '<size>', summary: 'How much change log a client that fell behind may hold, such as 20GB: from 1 GB up to a fifth of the project\'s storage', flags: ['--ref'] },
+	{ name: 'db cdc disable', summary: 'Turn it off: the login goes, and its slots stay unless --drop-slots', flags: ['--ref', '--drop-slots'] },
 	{ name: 'db export', summary: 'Take or download a dump', flags: ['--ref', '--out', '--status', '--timeout'] },
 	{ name: 'db push', summary: 'Apply migrations from a folder', flags: ['--dir', '--dry-run', '--out-of-order'] },
 	{ name: 'db restore', summary: 'Put a dump into a project, or rewind it to a moment into a new project', flags: ['--file', '--force', '--at', '--name', '--window', '--ref'] },
@@ -350,6 +355,8 @@ const FLAG_HELP: Record<string, string> = {
 	'keys signing set --kid': "The key's id for --pem-file; tokens name it in their header (default: its thumbprint)",
 	'keys signing set --issuer': 'The iss your tokens must carry; any when left out',
 	'keys signing set --audience': 'The aud your tokens must carry; any when left out',
+	'db cdc enable --wal-keep': 'How much change log a client that fell behind may hold, such as 20GB (default 1GB)',
+	'db cdc disable --drop-slots': 'Drop the slots too: a client that comes back has to take a new snapshot',
 	'db allow add --note': 'What the entry is for, such as "office" or "Fargate NAT", up to 200 characters',
 	'--level': "full (everything the project password can do) or read (reads the project's own tables, never the auth or storage schemas, and writes nothing). Default read"
 };

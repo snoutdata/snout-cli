@@ -261,6 +261,9 @@ snoutdata db allow [list]                         # the addresses that may conne
 snoutdata db allow add CIDR [--note TEXT]         # such as 203.0.113.0/24; at most 50 entries
 snoutdata db allow remove CIDR
 snoutdata db allow clear                          # let every address in again
+snoutdata db cdc [status]                         # change data capture: how Debezium connects, each slot
+snoutdata db cdc enable [--wal-keep 20GB]         # on; prints its login's password once
+snoutdata db cdc password | wal-keep SIZE | disable [--drop-slots]
 snoutdata db export [--ref R] [--out FILE]        # take a dump and download it
 snoutdata db export --status                      # what the last export is doing
 snoutdata db push [--dir migrations] [--dry-run]  # run the .sql files, once each
