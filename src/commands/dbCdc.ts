@@ -37,8 +37,6 @@ export interface Cdc {
 	slotPrefix: string;
 	connection: { host: string; port: number; database: string; user: string; sslmode: string } | null;
 	slots: CdcSlot[];
-	/** Why a change of the project's size waits for a slot, or was given up over one. Absent from an older control plane. */
-	resizeNotice?: string | null;
 }
 
 export type CdcAsk =
@@ -108,10 +106,8 @@ export async function cdcCommand(ref: string, words: readonly string[], flags: {
 			process.stdout.write(`${slotTable(cdc)}\n`);
 		}
 	});
-	for (const caution of [cdc.resizeNotice, slotWarning(cdc)]) {
-		if (!caution) {
-			continue;
-		}
+	const caution = slotWarning(cdc);
+	if (caution) {
 		// Not commentary: a stream that has to start over, or change log nobody will read. Under --quiet too.
 		warn(caution);
 	}

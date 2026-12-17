@@ -358,7 +358,7 @@ const KNOWN_BOOLEANS = new Set([
 	'watch',
 	// `ai budgets set ... --soft`: warn in the log when it is passed, instead of refusing.
 	'soft',
-	// `projects autoscale --on|--off`: whether the project scales by itself. (`--reset KEY` there is
+	// `projects autoscale --on|--off` (and `projects host-metis`): whether the project scales by itself. (`--reset KEY` there is
 	// the bare `reset` above, with the key as a word after the command.)
 	'on',
 	'off'

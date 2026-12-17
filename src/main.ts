@@ -42,6 +42,7 @@ import { login } from './commands/login.js';
 import * as projects from './commands/projects.js';
 import * as scaleCommand from './commands/scale.js';
 import * as autoscaleCommand from './commands/autoscale.js';
+import { hostMetis } from './commands/hostMetis.js';
 import { AUTOSCALE_FLAGS, AUTOSCALE_KEYS } from './autoscale.js';
 import * as tokens from './commands/tokens.js';
 import * as keys from './commands/keys.js';
@@ -116,6 +117,9 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
                                            more capacity for your app's API (auth, the data API,
                                            the router): N instances; shows the plan
                                            and asks first. Without --instances, what your plan allows
+  snoutdata projects host-metis [REF] [--on|--off] [--yes]
+                                           a dedicated project's own servers run its Metis and decide
+                                           for it; without a flag, where it stands and each check
   snoutdata projects autoscale [REF] [--on|--off] [--instances-min N] [--instances-max N]
                                    [--size-up-minutes N] [--size-down-hours N] [--size-down-memory-pct N]
                                    [--instances-up-cpu N] [--instances-up-minutes N]
@@ -409,7 +413,7 @@ async function run(args: ParsedArgs): Promise<number> {
 	// nothing and a token on argv is the thing args.ts refuses, so they stay refused there.
 	for (const flag of SHARDS_ONLY) {
 		// `projects scale` asks before it changes anything, so it takes --yes too.
-		if (flag === 'yes' && group === 'projects' && (action === 'scale' || action === 'autoscale')) {
+		if (flag === 'yes' && group === 'projects' && (action === 'scale' || action === 'autoscale' || action === 'host-metis')) {
 			continue;
 		}
 		// `products enable data-api` asks before opening tables row level security does not guard.
@@ -659,6 +663,13 @@ async function run(args: ParsedArgs): Promise<number> {
 					});
 					return 0;
 				}
+				case 'host-metis':
+					await hostMetis(flagString(args, 'ref') ?? rest[0] ?? ref(), {
+						on: flagBoolean(args, 'on'),
+						off: flagBoolean(args, 'off'),
+						yes: flagBoolean(args, 'yes')
+					});
+					return 0;
 				case 'autoscale': {
 					// `--reset` is bare, so the keys it names are words after the command; the other word is the ref.
 					const words = flagBoolean(args, 'reset') ? autoscaleCommand.resetWords(rest) : { reset: [], rest };
