@@ -121,6 +121,17 @@ const VALUED = new Set([
 	'level',
 	// `db cdc enable --wal-keep 20GB`: the change log a client that fell behind may hold.
 	'wal-keep',
+	// `pheme enable a,b --retention 7`, `pheme connector add webhook --settings JSON --max-batch 100 --max-wait-ms 500
+	// --set-aside-after 5 --rows keys --copy-mode none`, `pheme connector add cluster --pipeline p_x`: change streams
+	// (507). A connector's secret is never one of these: it comes on stdin with --stdin.
+	'retention',
+	'settings',
+	'pipeline',
+	'max-batch',
+	'max-wait-ms',
+	'set-aside-after',
+	'rows',
+	'copy-mode',
 	// `db allow add 203.0.113.0/24 --note "office"`: what an allow-list entry is for.
 	'note',
 	// `keys signing set --jwks-url U | --jwks-file F | --pem-file F [--kid K] --issuer I --audience A`:

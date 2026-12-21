@@ -264,6 +264,14 @@ snoutdata db allow clear                          # let every address in again
 snoutdata db cdc [status]                         # change data capture: how Debezium connects, each slot
 snoutdata db cdc enable [--wal-keep 20GB]         # on; prints its login's password once
 snoutdata db cdc password | wal-keep SIZE | disable [--drop-slots]
+snoutdata pheme [status]                          # change streams: each stream and connector, how far behind
+snoutdata pheme enable a,b [--retention 7]        # stream these tables; changes kept 1 to 30 days
+snoutdata pheme disable | tables a,b | retention DAYS
+snoutdata pheme connector add webhook --settings '{"url":"https://example.com/hook"}'   # prints its signing secret once
+snoutdata pheme connector add sqs --settings '{"queue_url":"…","role_arn":"…"}'
+echo '{"username":"u","password":"p"}' | snoutdata pheme connector add rabbitmq --settings '{"url_public":"amqps://host:5671/vhost","exchange":"changes"}' --stdin
+snoutdata pheme connector update ID --max-batch 100 --max-wait-ms 500   # row by row by default; this sends more at once
+snoutdata pheme connector remove ID | copy-again ID   # copy-again: every row again, after a gap
 snoutdata db export [--ref R] [--out FILE]        # take a dump and download it
 snoutdata db export --status                      # what the last export is doing
 snoutdata db push [--dir migrations] [--dry-run]  # run the .sql files, once each

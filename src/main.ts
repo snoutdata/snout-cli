@@ -54,6 +54,7 @@ import * as db from './commands/db.js';
 import { accessCommand, tokenCommand } from './commands/dbAccess.js';
 import { allowCommand } from './commands/dbAllow.js';
 import { cdcCommand } from './commands/dbCdc.js';
+import { phemeCommand } from './commands/pheme.js';
 import { poolCommand } from './commands/dbPool.js';
 import * as manage from './commands/manage.js';
 import { sitesCommand } from './commands/sites.js';
@@ -254,6 +255,16 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
   snoutdata db cdc [--ref R]               change data capture: how Debezium connects, and each slot
   snoutdata db cdc enable [--wal-keep 20GB]   turn it on, and print its login's password once
   snoutdata db cdc password | wal-keep SIZE | disable [--drop-slots]
+  snoutdata pheme [--ref R]                change streams: each stream and connector, how far behind
+  snoutdata pheme enable TABLES [--retention 7]   stream these tables (a,b), changes kept 1 to 30 days
+  snoutdata pheme disable | tables TABLES | retention DAYS
+  snoutdata pheme connector add webhook|sqs|rabbitmq|mysql|cluster --settings JSON [--stdin]
+                                           the secret as JSON on stdin; a webhook's signing secret
+                                           is printed once. Row by row by default: --max-batch N
+                                           --max-wait-ms N send more at once
+  snoutdata pheme connector update ID [--settings JSON] [--stdin] [--max-batch N] [--max-wait-ms N]
+                   [--set-aside-after N|never] [--rows full|keys] [--copy-mode initial|none]
+  snoutdata pheme connector remove ID | copy-again ID   copy-again after a gap
   snoutdata db export [--ref R] [--out FILE]   take a copy, and download it
   snoutdata db export --status [--ref R]       what the last copy is doing
   snoutdata db push [--dir migrations] [--dry-run]   run the .sql files, once each
@@ -982,6 +993,20 @@ async function run(args: ParsedArgs): Promise<number> {
 			});
 			return 0;
 		}
+		case 'pheme':
+			// Change streams (507): row changes to a webhook, SQS or RabbitMQ, and MySQL into the project.
+			await phemeCommand(ref(), args.command.slice(1), {
+				retention: flagString(args, 'retention'),
+				settings: flagString(args, 'settings'),
+				stdin: flagBoolean(args, 'stdin'),
+				pipeline: flagString(args, 'pipeline'),
+				maxBatch: flagString(args, 'max-batch'),
+				maxWaitMs: flagString(args, 'max-wait-ms'),
+				setAsideAfter: flagString(args, 'set-aside-after'),
+				rows: flagString(args, 'rows'),
+				copyMode: flagString(args, 'copy-mode')
+			});
+			return 0;
 		case 'realtime': {
 			if (action === undefined || action === 'inspect') {
 				return realtime.inspect(ref(), { channel: flagString(args, 'channel'), watch: flagBoolean(args, 'watch') });

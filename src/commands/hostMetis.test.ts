@@ -67,8 +67,8 @@ test('a project it is not for is told so, and turning it on there asks for nothi
 });
 
 test('a check that fails stops it before it is asked for', async () => {
-	const { result, asked } = await run(answer({ checks: [{ check: 'nodes', ok: false }] }), { on: true, yes: true });
-	assert.match((result as Error).message, /cannot be turned on yet:\nno {2}no data nodes/);
+	const { result, asked } = await run(answer({ checks: [{ check: 'replica', ok: false }] }), { on: true, yes: true });
+	assert.match((result as Error).message, /cannot be turned on yet:\nno {2}a replica in sync/);
 	assert.equal(asked.length, 1);
 });
 

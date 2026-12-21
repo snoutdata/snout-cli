@@ -57,7 +57,6 @@ export const HOST_METIS_SAYS = {
 		`The project will always run at least ${a.minInstances} instances, until this is turned off.`,
 		...(a.addsServers > 0 ? [`This adds ${a.addsServers === 1 ? '1 server' : `${a.addsServers} servers`} to the project.`] : []),
 		'Control of its instances and of database failover moves from SnoutData to its own servers.',
-		'Data nodes cannot be added while it is on.',
 		'It takes a few minutes. Expect a short interruption while it moves.'
 	],
 	willOff: (a: HostMetisAnswer) => [
@@ -84,8 +83,6 @@ export function checkWords(c: Check): string {
 			return `${mark}${c.needPct}% of each disk free; the fullest has ${c.freePct ?? 0}%`;
 		case 'replica':
 			return `${mark}a replica in sync`;
-		case 'nodes':
-			return `${mark}no data nodes`;
 		case 'busy':
 			return `${mark}nothing else changing${c.why ? ` (now: ${c.why})` : ''}`;
 		default:
