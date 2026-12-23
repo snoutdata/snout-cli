@@ -334,6 +334,8 @@ const KNOWN_BOOLEANS = new Set([
 	'env',
 	// `ai keys create --copy`: the new key (or with --env, its lines) to the clipboard, never printed.
 	'copy',
+	// `pheme connector resume <id> --copy-again`: resume with a new copy of every row, once its changes are gone.
+	'copy-again',
 	// `db push`: find out, and change nothing. Its own flag rather than the absence of a
 	// --yes, because the safe thing should be the easy thing to type.
 	'dry-run',

@@ -11,6 +11,9 @@
  *   snoutdata pheme connector update <id> [--settings JSON] [--stdin] [delivery]
  *   snoutdata pheme connector remove <id>
  *   snoutdata pheme connector copy-again <id>               a new first copy, after a gap
+ *   snoutdata pheme connector pause <id>                    delivery to it stops, its changes are kept (515)
+ *   snoutdata pheme connector resume <id> [--copy-again]    on from where it stopped, or with a new copy
+ *   snoutdata pheme trust-policy                            the trust policy an SQS role needs, as JSON (522)
  *
  * Delivery: --max-batch N, --max-wait-ms N, --set-aside-after N|never, --rows full|keys, --copy-mode initial|none.
  * A connector's secret (passwords, a webhook's Authorization header) is a JSON object on stdin with --stdin,
@@ -19,10 +22,12 @@
  * secret alone is on stdout, once, so it can be piped into a secret store; the rest a person reads is on stderr.
  */
 
-import { call } from '../api.js';
+import { ApiError, call } from '../api.js';
 import { UsageError } from '../args.js';
+import { fail } from '../failure.js';
 import { dim, emit, say, table, warn } from '../output.js';
 import { readStdin } from './secrets.js';
+import { alertSpan, utcMinute } from './shards.js';
 
 export type PhemeKind = 'webhook' | 'sqs' | 'rabbitmq' | 'mysql' | 'cluster';
 
@@ -33,6 +38,15 @@ const TARGET: Record<PhemeKind, string> = { webhook: 'url', sqs: 'queue_url', ra
 
 /** Secret parts of a connector: refused in --settings, so they never reach argv or the shell history. */
 const SECRET_KEYS = ['password', 'username', 'signing_secret', 'headers', 'uri', 'secret'];
+
+/** Kinds that cannot be added without a user and password. */
+const NEEDS_SECRET: readonly PhemeKind[] = ['rabbitmq', 'mysql', 'cluster'];
+
+const CONNECTOR_ID = /^c_[a-z0-9]{8}$/;
+
+/** The dashboard's words, so both say the same (its pheme.json). */
+const SQS_UNAVAILABLE = 'Amazon SQS is not available yet. Choose another kind for now.';
+const NEW_COPY = 'Every row of its tables is sent again, then new changes. Your destination may receive rows it already has.';
 
 export interface PhemeStatus {
 	state: string | null;
@@ -58,6 +72,11 @@ export interface PhemeConnector {
 	tables: string[] | null;
 	copy: 'initial' | 'none';
 	status: PhemeStatus | null;
+	/** 515: since when it is paused, and until when it resumes without a new copy (null: not known). */
+	pausedAt?: string | null;
+	resumeBy?: string | null;
+	/** Streams were turned off and on since it was paused: resuming it needs a new copy. */
+	pauseRestarted?: boolean;
 }
 
 export interface PhemePipeline {
@@ -79,6 +98,8 @@ export interface Pheme {
 	pipelines: PhemePipeline[];
 	disk: { usedBytes: number | null; budgetBytes: number | null } | null;
 	maxSlots: number;
+	/** 522: the role customers trust in their SQS roles; null or absent until there is one. */
+	sqsPrincipal?: string | null;
 	delivery: string;
 }
 
@@ -92,6 +113,7 @@ export interface PhemeFlags {
 	setAsideAfter?: string | undefined;
 	rows?: string | undefined;
 	copyMode?: string | undefined;
+	copyAgain?: boolean;
 }
 
 export type PhemeAsk = { action: string } & Record<string, unknown>;
@@ -175,9 +197,13 @@ export function parsePheme(words: readonly string[], flags: PhemeFlags): PhemeAs
 	if (flags.retention !== undefined && verb !== 'enable') {
 		throw new UsageError('--retention is for pheme enable. Later: snoutdata pheme retention 14');
 	}
+	if (flags.copyAgain && !(verb === 'connector' && rest[0] === 'resume')) {
+		throw new UsageError('--copy-again is for pheme connector resume. For one that is not paused: snoutdata pheme connector copy-again <id>');
+	}
 	switch (verb) {
 		case 'status':
 		case 'disable':
+		case 'trust-policy':
 			if (rest.length > 0) {
 				throw new UsageError(`pheme ${verb} takes no argument`);
 			}
@@ -198,7 +224,7 @@ export function parsePheme(words: readonly string[], flags: PhemeFlags): PhemeAs
 		case 'connector':
 			return parseConnector(rest, flags);
 		default:
-			throw new UsageError(`unknown command: pheme ${verb}. pheme status|enable|disable|tables|retention|connector`);
+			throw new UsageError(`unknown command: pheme ${verb}. pheme status|enable|disable|tables|retention|connector|trust-policy`);
 	}
 }
 
@@ -212,13 +238,16 @@ function parseConnector(words: readonly string[], flags: PhemeFlags): PhemeAsk {
 	if (verb !== 'add' && flags.pipeline !== undefined) {
 		throw new UsageError('--pipeline is for pheme connector add cluster');
 	}
-	if ((verb === 'remove' || verb === 'copy-again') && (settings || flags.stdin || Object.keys(delivery).length > 0)) {
+	if (['remove', 'copy-again', 'pause', 'resume'].includes(verb ?? '') && (settings || flags.stdin || Object.keys(delivery).length > 0)) {
 		throw new UsageError(`pheme connector ${verb} takes only the connector id`);
 	}
 	switch (verb) {
 		case 'add':
 			if (!KINDS.includes(target as PhemeKind)) {
 				throw new UsageError(`pheme connector add needs a kind: ${KINDS.join(', ')}`);
+			}
+			if (NEEDS_SECRET.includes(target as PhemeKind) && !flags.stdin) {
+				throw new UsageError(`pheme connector add ${target} needs a user and password: pass --stdin and pipe them in as {"username":"u","password":"p"}`);
 			}
 			return {
 				action: 'connector-add',
@@ -230,15 +259,23 @@ function parseConnector(words: readonly string[], flags: PhemeFlags): PhemeAsk {
 		case 'update':
 		case 'remove':
 		case 'copy-again':
-			if (!target) {
+		case 'pause':
+		case 'resume':
+			if (!target || !CONNECTOR_ID.test(target)) {
 				throw new UsageError(`pheme connector ${verb} needs the connector id, as pheme status lists it`);
 			}
 			if (verb === 'update' && !settings && !flags.stdin && Object.keys(delivery).length === 0) {
 				throw new UsageError('pheme connector update needs something to change: --settings, --stdin or a delivery flag');
 			}
-			return { action: `connector-${verb}`, id: target, ...(settings ? { settings } : {}), ...(verb === 'update' ? delivery : {}) };
+			return {
+				action: `connector-${verb}`,
+				id: target,
+				...(settings ? { settings } : {}),
+				...(verb === 'update' ? delivery : {}),
+				...(flags.copyAgain ? { copyAgain: true } : {})
+			};
 		default:
-			throw new UsageError('pheme connector add|update|remove|copy-again');
+			throw new UsageError('pheme connector add|update|remove|copy-again|pause|resume');
 	}
 }
 
@@ -256,15 +293,104 @@ export function secretFrom(text: string): Record<string, unknown> {
 	return parsed as Record<string, unknown>;
 }
 
+interface PhemeAnswer {
+	pheme: Pheme;
+	connector?: string;
+	signingSecret?: string;
+	appliesIn?: string;
+}
+
+async function readPheme(ref: string): Promise<Pheme> {
+	return (await call<PhemeAnswer>('cloud-project-pheme', { ref, action: 'status' }, 'POST', { readOnly: true })).pheme;
+}
+
+/** The role customers trust, or the refusal while there is none. The server would take an SQS connector without it. */
+function sqsPrincipalOf(pheme: Pheme): string {
+	return pheme.sqsPrincipal ?? fail('conflict', SQS_UNAVAILABLE);
+}
+
+/** What an SQS role's trust policy says: our role may assume it, only with the stream's id as its external id. As the dashboard's form shows it. */
+export function trustPolicyFor(pheme: Pheme): Record<string, unknown> {
+	const principal = sqsPrincipalOf(pheme);
+	const stream = pheme.pipelines.find((one) => one.source === 'project');
+	if (!stream) {
+		fail('conflict', `The policy names the project's stream, and change streams are off for ${pheme.ref}. ${pheme.refusal ? `${pheme.refusal}.` : 'Turn them on first: snoutdata pheme enable public.orders,public.items'}`);
+	}
+	return {
+		Version: '2012-10-17',
+		Statement: [{
+			Effect: 'Allow',
+			Principal: { AWS: principal },
+			Action: 'sts:AssumeRole',
+			Condition: { StringEquals: { 'sts:ExternalId': stream.id } }
+		}]
+	};
+}
+
+/** The same JSON with or without --json: it is there to be piped or pasted. */
+async function trustPolicy(ref: string): Promise<void> {
+	const policy = trustPolicyFor(await readPheme(ref));
+	emit(policy, () => {
+		process.stdout.write(`${JSON.stringify(policy, null, 2)}\n`);
+		say('The trust policy for a role in your AWS account that may send to the queue. Then: snoutdata pheme connector add sqs --settings \'{"queue_url":"…","role_arn":"…"}\'');
+	});
+}
+
+/** The connector a pause or resume names, as it is now; undefined when the server is to say it has none. */
+function pausable(pheme: Pheme, ask: PhemeAsk): PhemeConnector | undefined {
+	const found = pheme.pipelines.flatMap((one) => one.connectors).find((one) => one.id === ask.id);
+	if (found?.role === 'source') {
+		fail('usage', `${found.id} is a source, and only a destination can be paused.`);
+	}
+	if (found && !found.pausedAt && ask.copyAgain) {
+		fail('conflict', `${found.id} is not paused. To send every row once more: snoutdata pheme connector copy-again ${found.id}`);
+	}
+	return found;
+}
+
+/** Sends it. A resume the server refuses for want of a new copy says what that means and how to ask for it. */
+async function send(ref: string, ask: PhemeAsk): Promise<PhemeAnswer> {
+	try {
+		return await call<PhemeAnswer>('cloud-project-pheme', { ref, ...ask });
+	} catch (error) {
+		if (ask.action === 'connector-resume' && !ask.copyAgain && error instanceof ApiError && error.status === 409) {
+			const command = `snoutdata pheme connector resume ${String(ask.id)} --copy-again`;
+			fail('conflict', `${error.message} ${NEW_COPY} To do that: ${command}`, { status: error.status, needs: '--copy-again', command });
+		}
+		throw error;
+	}
+}
+
+/** What a pause or a resume did, given how the connector was before it. */
+function pauseWords(ask: PhemeAsk, before: PhemeConnector | undefined, pheme: Pheme): string {
+	const id = String(ask.id);
+	const runs = pheme.enabled && !pheme.suspended;
+	if (ask.action === 'connector-pause') {
+		return before?.pausedAt ? `${id} was already paused.` : `${id} paused.${runs ? ' It stops within a minute.' : ''}`;
+	}
+	if (!before?.pausedAt) {
+		return `${id} is not paused.`;
+	}
+	if (ask.copyAgain) {
+		return `${id} resumed with a new copy. ${NEW_COPY}`;
+	}
+	return `${id} resumed.${runs ? ' It goes on within a minute.' : ''}`;
+}
+
 export async function phemeCommand(ref: string, words: readonly string[], flags: PhemeFlags): Promise<void> {
 	const ask = parsePheme(words, flags);
+	if (ask.action === 'trust-policy') {
+		return trustPolicy(ref);
+	}
 	if (flags.stdin) {
 		ask.secret = secretFrom(await readStdin());
 	}
-	const { pheme, connector, signingSecret, appliesIn } = await call<{ pheme: Pheme; connector?: string; signingSecret?: string; appliesIn?: string }>(
-		'cloud-project-pheme',
-		{ ref, ...ask }
-	);
+	const pausing = ask.action === 'connector-pause' || ask.action === 'connector-resume';
+	const before = pausing ? pausable(await readPheme(ref), ask) : undefined;
+	if (ask.action === 'connector-add' && ask.kind === 'sqs') {
+		sqsPrincipalOf(await readPheme(ref));
+	}
+	const { pheme, connector, signingSecret, appliesIn } = await send(ref, ask);
 	const extra = { ...(connector === undefined ? {} : { connector }), ...(signingSecret === undefined ? {} : { signingSecret }), ...(appliesIn === undefined ? {} : { appliesIn }) };
 	emit({ ...pheme, ...extra }, () => {
 		if (signingSecret !== undefined) {
@@ -277,6 +403,9 @@ export async function phemeCommand(ref: string, words: readonly string[], flags:
 			if (stream?.source === 'connector') {
 				say(`Now say where its changes are written: snoutdata pheme connector add cluster --pipeline ${stream.id} --stdin  (the user and password on stdin, as JSON)`);
 			}
+		}
+		if (pausing) {
+			say(pauseWords(ask, before, pheme));
 		}
 		for (const line of statusLines(pheme)) {
 			say(line);
@@ -309,6 +438,30 @@ export function delayWords(ms: number | null | undefined): string {
 	return `${Number((ms / 3_600_000).toFixed(1))} h`;
 }
 
+/** Whether resuming it needs a new copy: paused past the kept days, or across streams turned off and on. */
+function needsCopy(c: PhemeConnector, now: number): boolean {
+	return Boolean(c.pauseRestarted) || (c.resumeBy ? Date.parse(c.resumeBy) <= now : false);
+}
+
+/** A paused connector: since when, how long is left to resume without a new copy, and the command. Null when it runs. */
+export function pausedLine(c: PhemeConnector, now: number = Date.now()): string | null {
+	if (!c.pausedAt) {
+		return null;
+	}
+	const since = `${c.id}: Paused since ${utcMinute(c.pausedAt)}`;
+	const command = `snoutdata pheme connector resume ${c.id}`;
+	if (c.pauseRestarted) {
+		return `${since}. Change streams were turned off since then, so resuming needs a new copy: ${command} --copy-again`;
+	}
+	if (needsCopy(c, now)) {
+		return `${since}, longer than changes are kept. Resuming needs a new copy: ${command} --copy-again`;
+	}
+	if (!c.resumeBy) {
+		return `${since}. We can't tell how far behind it was, so resuming may need a new copy: ${command}`;
+	}
+	return `${since}. Resume within ${alertSpan(new Date(now).toISOString(), c.resumeBy)} to continue from where it stopped: ${command}`;
+}
+
 export function statusLines(pheme: Pheme): string[] {
 	if (!pheme.enabled) {
 		return [
@@ -322,6 +475,7 @@ export function statusLines(pheme: Pheme): string[] {
 		...pheme.pipelines.flatMap((pipeline) => [
 			`  ${pipeline.id}: ${streamWords(pipeline)}`,
 			...pipeline.nodes.map((node) => `    node ${node.node}: ${node.delayMs === null ? node.state ?? 'starting' : `${delayWords(node.delayMs)} behind`}`),
+			...pipeline.connectors.flatMap((c) => pausedLine(c) ?? []).map((line) => `    ${line}`),
 			...(pipeline.connectors.length === 0 ? [dim('    No connector yet: snoutdata pheme connector add webhook --settings \'{"url":"https://…"}\'')] : [])
 		]),
 		...(pheme.disk?.budgetBytes ? [dim(`  Local disk: ${Math.round((pheme.disk.usedBytes ?? 0) / 1048576)} of ${Math.round(pheme.disk.budgetBytes / 1048576)} MB`)] : [])
@@ -343,8 +497,9 @@ function connectorRows(pheme: Pheme): string[][] {
 			c.id,
 			c.kind,
 			String(c.settings[TARGET[c.kind]] ?? ''),
-			c.status?.state ?? 'starting',
-			delayWords(c.status?.delayMs),
+			// Paused, its last state is as it was when it stopped: the pause is what it is now.
+			c.pausedAt ? (needsCopy(c, Date.now()) ? 'paused, needs a new copy' : 'paused') : c.status?.state ?? 'starting',
+			c.pausedAt ? '' : delayWords(c.status?.delayMs),
 			c.role === 'source' ? '' : `${c.maxBatch === 1 ? 'row by row' : `${c.maxBatch} a call, wait ${c.maxWaitMs} ms`}${c.keysOnly ? ', keys only' : ''}${c.setAsideAfter === null ? '' : `, set aside after ${c.setAsideAfter}`}`
 		])
 	);
@@ -355,7 +510,7 @@ export function gapWarnings(pheme: Pick<Pheme, 'pipelines'>): string[] {
 	return pheme.pipelines.flatMap((pipeline) =>
 		pipeline.connectors.flatMap((c) => [
 			...(c.secretUnreadable ? [`${c.id} is not running: its secret could not be read. Give it its secret again: snoutdata pheme connector update ${c.id} --stdin`] : []),
-			...(c.status?.state === 'gap' ? [`${c.id} was away longer than changes are kept, and has stopped. Send every row again, then the changes: snoutdata pheme connector copy-again ${c.id}`] : []),
+			...(c.status?.state === 'gap' && !c.pausedAt ? [`${c.id} was away longer than changes are kept, and has stopped. Send every row again, then the changes: snoutdata pheme connector copy-again ${c.id}`] : []),
 			...(c.status?.setAside ? [`${c.id} set aside ${c.status.setAside} change${c.status.setAside === 1 ? '' : 's'} its destination refused.`] : [])
 		])
 	);

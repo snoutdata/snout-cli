@@ -265,6 +265,9 @@ const USAGE = `snoutdata ${VERSION} — hosted Postgres, from a terminal or an a
   snoutdata pheme connector update ID [--settings JSON] [--stdin] [--max-batch N] [--max-wait-ms N]
                    [--set-aside-after N|never] [--rows full|keys] [--copy-mode initial|none]
   snoutdata pheme connector remove ID | copy-again ID   copy-again after a gap
+  snoutdata pheme connector pause ID | resume ID [--copy-again]   its changes are kept meanwhile, up to the
+                                           days set; past them a resume needs a new copy: --copy-again
+  snoutdata pheme trust-policy             the trust policy an SQS role needs, as JSON, before you add it
   snoutdata db export [--ref R] [--out FILE]   take a copy, and download it
   snoutdata db export --status [--ref R]       what the last copy is doing
   snoutdata db push [--dir migrations] [--dry-run]   run the .sql files, once each
@@ -1004,7 +1007,8 @@ async function run(args: ParsedArgs): Promise<number> {
 				maxWaitMs: flagString(args, 'max-wait-ms'),
 				setAsideAfter: flagString(args, 'set-aside-after'),
 				rows: flagString(args, 'rows'),
-				copyMode: flagString(args, 'copy-mode')
+				copyMode: flagString(args, 'copy-mode'),
+				copyAgain: flagBoolean(args, 'copy-again')
 			});
 			return 0;
 		case 'realtime': {

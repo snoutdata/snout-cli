@@ -268,10 +268,13 @@ snoutdata pheme [status]                          # change streams: each stream 
 snoutdata pheme enable a,b [--retention 7]        # stream these tables; changes kept 1 to 30 days
 snoutdata pheme disable | tables a,b | retention DAYS
 snoutdata pheme connector add webhook --settings '{"url":"https://example.com/hook"}'   # prints its signing secret once
-snoutdata pheme connector add sqs --settings '{"queue_url":"…","role_arn":"…"}'
+snoutdata pheme trust-policy > trust.json          # the trust policy your SQS role needs; run it before adding one
+snoutdata pheme connector add sqs --settings '{"queue_url":"https://sqs.us-east-1.amazonaws.com/123456789012/changes","role_arn":"arn:aws:iam::123456789012:role/changes"}'
 echo '{"username":"u","password":"p"}' | snoutdata pheme connector add rabbitmq --settings '{"url_public":"amqps://host:5671/vhost","exchange":"changes"}' --stdin
 snoutdata pheme connector update ID --max-batch 100 --max-wait-ms 500   # row by row by default; this sends more at once
 snoutdata pheme connector remove ID | copy-again ID   # copy-again: every row again, after a gap
+snoutdata pheme connector pause ID                # delivery stops; its changes are kept for the days set
+snoutdata pheme connector resume ID [--copy-again]   # goes on from where it stopped; past those days, a new copy
 snoutdata db export [--ref R] [--out FILE]        # take a dump and download it
 snoutdata db export --status                      # what the last export is doing
 snoutdata db push [--dir migrations] [--dry-run]  # run the .sql files, once each

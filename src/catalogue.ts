@@ -135,6 +135,9 @@ export const COMMANDS = [
 	{ name: 'pheme connector update', args: '<id>', summary: 'Change a connector\'s settings, secret or delivery', flags: ['--ref', '--settings', '--stdin', '--max-batch', '--max-wait-ms', '--set-aside-after', '--rows', '--copy-mode'] },
 	{ name: 'pheme connector remove', args: '<id>', summary: 'Stop a connector and delete its settings and secret', flags: ['--ref'] },
 	{ name: 'pheme connector copy-again', args: '<id>', summary: 'Send every row once more, then the changes: for a connector stopped at a gap', flags: ['--ref'] },
+	{ name: 'pheme connector pause', args: '<id>', summary: 'Stop delivering to a destination and keep its changes, for the days they are kept', flags: ['--ref'] },
+	{ name: 'pheme connector resume', args: '<id>', summary: 'Go on from where it stopped. Paused longer than changes are kept, it needs a new copy and is refused without --copy-again', flags: ['--ref', '--copy-again'] },
+	{ name: 'pheme trust-policy', summary: 'The trust policy an SQS connector\'s role needs in your AWS account, as JSON on stdout. Run it before pheme connector add sqs', flags: ['--ref'] },
 	{ name: 'db export', summary: 'Take or download a dump', flags: ['--ref', '--out', '--status', '--timeout'] },
 	{ name: 'db push', summary: 'Apply migrations from a folder', flags: ['--dir', '--dry-run', '--out-of-order'] },
 	{ name: 'db restore', summary: 'Put a dump into a project, or rewind it to a moment into a new project', flags: ['--file', '--force', '--at', '--name', '--window', '--ref'] },
@@ -379,6 +382,7 @@ const FLAG_HELP: Record<string, string> = {
 	'--max-wait-ms': 'How long it may wait to fill a batch, 0 to 60000 ms (default 0)',
 	'--set-aside-after': 'After this many tries on a change the destination refuses, set it aside and go on; never (the default) waits and alerts',
 	'--rows': 'full (each change carries the row, the default) or keys (its table and key only)',
+	'--copy-again': 'Resume with a new copy: every row of its tables is sent again, then new changes. The destination may receive rows it already has',
 	'--copy-mode': 'initial (every row first, then the changes; the default) or none (changes from now)',
 	'db allow add --note': 'What the entry is for, such as "office" or "Fargate NAT", up to 200 characters',
 	'--level': "full (everything the project password can do) or read (reads the project's own tables, never the auth or storage schemas, and writes nothing). Default read"
