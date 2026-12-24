@@ -55,6 +55,8 @@ export interface PhemeStatus {
 	setAside: number | null;
 	attempts: number | null;
 	since: string | null;
+	/** No stored change waits for it: nothing of it can expire. */
+	nothingWaits?: boolean;
 }
 
 export interface PhemeConnector {
@@ -455,6 +457,9 @@ export function pausedLine(c: PhemeConnector, now: number = Date.now()): string 
 	}
 	if (needsCopy(c, now)) {
 		return `${since}, longer than changes are kept. Resuming needs a new copy: ${command} --copy-again`;
+	}
+	if (!c.resumeBy && c.status?.nothingWaits) {
+		return `${since}. No changes are waiting for it, so resuming continues from where it stopped: ${command}`;
 	}
 	if (!c.resumeBy) {
 		return `${since}. We can't tell how far behind it was, so resuming may need a new copy: ${command}`;

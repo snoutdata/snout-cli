@@ -89,6 +89,7 @@ test('a paused connector is said with since when and how long is left', () => {
 	// How far behind it was is not known: no time is promised.
 	assert.match(pausedLine(paused({ resumeBy: null }), NOW)!, /can't tell how far behind it was/);
 	assert.ok(statusLines(withConnector(paused())).some((line) => line.startsWith('    c_abcdefgh: Paused since')));
+	assert.match(pausedLine(paused({ resumeBy: null, status: { state: 'live', detail: null, delayMs: null, setAside: 0, attempts: 0, since: null, nothingWaits: true } }), NOW)!, /No changes are waiting for it, .* resume c_abcdefgh$/);
 	// Its last state is from before the pause, so a gap in it is not said as one to act on.
 	assert.deepEqual(gapWarnings(withConnector(paused({ status: { state: 'gap', detail: null, delayMs: null, setAside: 0, attempts: 0, since: null } }))), []);
 });
