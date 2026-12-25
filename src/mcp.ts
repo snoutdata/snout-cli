@@ -277,7 +277,7 @@ export const TOOLS: readonly ToolDefinition[] = [
 	},
 	{
 		name: 'list_projects',
-		description: "Every hosted Postgres database on this account, with its ref, name, region, state (ready, paused, error), size, and whether it is read-only because it is over its plan's storage limit. Under `local`, the self-hosted projects on this machine (SnoutData Studio's, or linked with `snoutdata link --local`), whose refs work with get_connection_url, push_migrations, get_project and the function tools.",
+		description: "Every hosted Postgres database on this account, with its ref, name, region, state (ready, paused, error), size, and whether it is read-only, with `readOnlyReason`: `storage-limit` (over its storage limit: delete rows or change plan), `shared-server-disk` (our server is low on disk: we make room, nothing to do), `own-server-disk` (its own server is low on disk: delete rows or drop tables, or a larger server size) or `lifting` (over, writes work again in about a minute). Under `local`, the self-hosted projects on this machine (SnoutData Studio's, or linked with `snoutdata link --local`), whose refs work with get_connection_url, push_migrations, get_project and the function tools.",
 		inputSchema: object({})
 	},
 	{

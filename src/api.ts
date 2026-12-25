@@ -18,6 +18,7 @@ import { climb } from './ladder.js';
 import { warn } from './output.js';
 import { CLIENT_INFO, VERSION, outdatedAdvice } from './version.js';
 import { doorFetch, fnRoute, identityRoute } from './layout.js';
+import type { ReadOnlyReason } from './readOnly.js';
 
 export const ACCOUNTS_URL = process.env.SNOUTDATA_ACCOUNTS_URL ?? 'https://accounts.snoutdata.com';
 export const APP_KEY =
@@ -80,8 +81,11 @@ export interface Project {
 	 *  older control plane, which means false. */
 	serverSilent?: boolean;
 	sizeBytes: number | null;
-	/** Over the plan's storage limit, and therefore refusing writes. */
+	/** Refusing writes: over its storage limit, or its server is low on disk (`readOnlyReason`). */
 	readOnly: boolean;
+	/** Why it refuses writes, or is about to (`readOnly.ts` has the words). Null when it takes them or
+	 *  when the reason could not be read; absent from an older control plane. */
+	readOnlyReason?: ReadOnlyReason | null;
 	/** The quota says one thing and the database is still doing the other — the gap between
 	 *  a measurement and the host applying it. Worth saying, because it is exactly the
 	 *  minute somebody is most likely to still be writing. */

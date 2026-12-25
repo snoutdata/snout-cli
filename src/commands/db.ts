@@ -22,6 +22,7 @@ import { canAsk, explainNoHuman, noHumanReason } from '../interactive.js';
 import { connection } from '../api.js';
 import { dim, emit, relative, say, warn } from '../output.js';
 import { pgSslEnv } from '../pgTls.js';
+import { readOnlyWarning } from '../readOnly.js';
 
 /**
  * Say it, once, if this project has stopped accepting writes.
@@ -38,10 +39,9 @@ export async function warnIfReadOnly(ref: string): Promise<void> {
 	try {
 		const { projects } = await api.listProjects();
 		const project = projects.find((candidate) => candidate.ref === ref);
-		if (project?.readOnly) {
-			warn(`${ref} is read-only: it is over the storage limit on your plan. Reading works; writing does not.`);
-		} else if (project?.readOnlyPending) {
-			warn(`${ref} is about to become read-only: it has grown past the storage limit on your plan.`);
+		const words = project ? readOnlyWarning(project) : null;
+		if (words) {
+			warn(words);
 		}
 	} catch {
 		// A warning that cannot be fetched must never stop somebody getting their connection
@@ -411,7 +411,7 @@ export async function restoreDatabase(
 		fail('tool-missing', 'psql is not installed, so the tables in this project could not be counted. Install the Postgres client tools, or restore with your own client using `snoutdata db url`.');
 	}
 
-	const verdict = restoreVerdict(format, { existingTables: counted, readOnly: project?.readOnly === true }, { force: options.force });
+	const verdict = restoreVerdict(format, { existingTables: counted, readOnly: project?.readOnly === true, readOnlyReason: project?.readOnlyReason }, { force: options.force });
 	if (!verdict.ok) {
 		fail('conflict', verdict.reason, { ref, file: path, refusal: verdict.code });
 	}

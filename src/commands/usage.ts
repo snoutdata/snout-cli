@@ -13,6 +13,7 @@
 import * as api from '../api.js';
 import { bold, dim, emit, say, table } from '../output.js';
 import { describeBytes } from './db.js';
+import { readOnlyBesideUsage, type ReadOnlyReason } from '../readOnly.js';
 import { describeCompute, storageOutlook, summariseUsage, type UsageDay, type UsageLimit } from '../usage.js';
 import { describeTables, largestTables } from './sql.js';
 
@@ -23,6 +24,7 @@ interface UsageAnswer {
 	ref: string;
 	name: string;
 	readOnly: boolean;
+	readOnlyReason?: ReadOnlyReason | null;
 	measuredAt: string | null;
 	days: UsageDay[];
 	limit: UsageLimit | null;
@@ -75,9 +77,8 @@ export async function usage(ref: string, options: { days?: number; history?: boo
 		}
 
 		if (answer.readOnly && summary.storage?.state !== 'over') {
-			// The row says read-only and the numbers do not agree, which happens in the
-			// minute between shrinking the database and the host lifting the lock.
-			say('This project is currently read-only.');
+			// Its size is not why: its server is low on disk, or the lock is about to lift.
+			say(readOnlyBesideUsage(answer.readOnlyReason));
 		}
 
 		say(

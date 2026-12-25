@@ -24,6 +24,8 @@
  * the person who means it.
  */
 
+import { restoreIntoReadOnly, type ReadOnlyReason } from './readOnly.js';
+
 /** What `pg_dump` wrote. `plain` is SQL for psql; the rest are archives for pg_restore. */
 export type DumpFormat = 'custom' | 'tar' | 'plain' | 'unknown';
 
@@ -58,8 +60,9 @@ export type RestoreRefusal = 'unknown-format' | 'directory-format' | 'not-empty'
 export interface RestoreTarget {
 	/** How many tables the target database already has, outside the system schemas. */
 	readonly existingTables: number;
-	/** The project is over its storage limit and refuses writes. */
+	/** The project refuses writes, and why (`readOnly.ts`). */
 	readonly readOnly: boolean;
+	readonly readOnlyReason?: ReadOnlyReason | null;
 }
 
 export interface RestoreOptions {
@@ -75,7 +78,7 @@ export type RestoreVerdict =
  * May this dump be loaded into this database, and with which tool?
  *
  * `read-only` is checked FIRST, because it is the one refusal that is not about the
- * caller's judgement: a project over its storage limit will fail every write whatever
+ * caller's judgement: a read-only project will fail every write whatever
  * anybody meant, and finding that out half way through a restore is worse than being told.
  */
 export function restoreVerdict(
@@ -87,7 +90,7 @@ export function restoreVerdict(
 		return {
 			ok: false,
 			code: 'read-only',
-			reason: 'this project is over its plan\'s storage limit, so it refuses writes. A restore would fail part way. Delete some rows or change plan first.'
+			reason: restoreIntoReadOnly(target.readOnlyReason)
 		};
 	}
 	if (format === 'unknown') {
