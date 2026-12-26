@@ -510,12 +510,13 @@ function connectorRows(pheme: Pheme): string[][] {
 	);
 }
 
-/** Connectors stopped at a gap, or with changes set aside, each with the command that helps. */
+/** Connectors stopped, at a gap or for another cause, or with changes set aside, each with why or the command that helps. */
 export function gapWarnings(pheme: Pick<Pheme, 'pipelines'>): string[] {
 	return pheme.pipelines.flatMap((pipeline) =>
 		pipeline.connectors.flatMap((c) => [
 			...(c.secretUnreadable ? [`${c.id} is not running: its secret could not be read. Give it its secret again: snoutdata pheme connector update ${c.id} --stdin`] : []),
 			...(c.status?.state === 'gap' && !c.pausedAt ? [`${c.id} was away longer than changes are kept, and has stopped. Send every row again, then the changes: snoutdata pheme connector copy-again ${c.id}`] : []),
+			...(c.status?.state === 'stopped' && c.status.detail && !c.pausedAt ? [`${c.id} has stopped: ${c.status.detail}`] : []),
 			...(c.status?.setAside ? [`${c.id} set aside ${c.status.setAside} change${c.status.setAside === 1 ? '' : 's'} its destination refused.`] : [])
 		])
 	);

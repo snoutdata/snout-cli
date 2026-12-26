@@ -70,6 +70,13 @@ test('a connector at a gap is said with the command that helps', () => {
 	assert.match(gapWarnings(stopped)[0]!, /pheme connector copy-again c_abcdefgh/);
 });
 
+test('a connector that stopped is said with why', () => {
+	const why = 'It has not started, because it names no tables. Name them with snoutdata pheme connector update c_abcdefgh';
+	const stopped = connector({ status: { state: 'stopped', detail: why, delayMs: null, setAside: 0, attempts: 0, since: null } });
+	assert.deepEqual(gapWarnings(withConnector(stopped)), [`c_abcdefgh has stopped: ${why}`]);
+	assert.deepEqual(gapWarnings(withConnector({ ...stopped, pausedAt: '2026-12-20T09:30:00+00:00' })), []);
+});
+
 test('a connector whose secret could not be read, and paused streams, are said', () => {
 	const unread = pheme({ pipelines: [{ id: 'p_abcdefgh', source: 'project', tables: ['public.a'], nodes: [], connectors: [connector({ secretUnreadable: true })] }] });
 	assert.match(gapWarnings(unread)[0]!, /not running: its secret could not be read\. .*connector update c_abcdefgh --stdin/);
