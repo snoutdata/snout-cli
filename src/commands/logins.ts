@@ -1,6 +1,6 @@
 /**
  * `snoutdata db logins`: a database login for a service, with only the grants it needs
- * (Solar Panda feedback 17.2, 2026-12-04).
+ * (user feedback, 2026-12-04).
  *
  * `db access grant` is for people signing in with OAuth, `tokens` are platform credentials and
  * `db token` lasts an hour. A backend (a Lambda, a sync task) needs a long-lived login that can

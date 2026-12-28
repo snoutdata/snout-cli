@@ -27,10 +27,10 @@ test('nothing typed or sent back is written into a page as markup', () => {
 });
 
 test('the done page says whose session it is and what to type next, with the profile', () => {
-	const html = donePage({ email: 'joel@solarpanda.com', profile: 'solarpanda' });
+	const html = donePage({ email: 'ana@acme.example', profile: 'acme' });
 	assert.match(html, /Signed in/);
-	assert.match(html, /joel@solarpanda\.com/);
-	assert.match(html, /snoutdata projects list --profile solarpanda/);
+	assert.match(html, /ana@acme\.example/);
+	assert.match(html, /snoutdata projects list --profile acme/);
 	assert.ok(!donePage({}).includes('--profile'));
 });
 

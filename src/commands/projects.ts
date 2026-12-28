@@ -209,7 +209,7 @@ export async function resetPassword(ref: string, graceMinutes?: number): Promise
  *
  * `mayShare` is shown rather than filtered out, and that is the design. A team you can see
  * but cannot share into is exactly the case somebody needs explaining: "your team is
- * missing" sends a person to look for a bug, while "SolarPanda — you are not currently a
+ * missing" sends a person to look for a bug, while "Acme — you are not currently a
  * member of this team" answers it.
  */
 export async function listTeamsCommand(): Promise<void> {

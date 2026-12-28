@@ -216,16 +216,16 @@ test('a profile name that is not a plain word is refused, since it becomes a fil
 
 test('a link records a named profile and leaves the default unwritten', () => {
 	const named = scratch();
-	writeLink(named, { ref: 'b7kq2m9xt4rvz', name: 'bamboo' }, 'solarpanda');
+	writeLink(named, { ref: 'b7kq2m9xt4rvz', name: 'shop' }, 'acme');
 	assert.deepEqual(JSON.parse(readFileSync(join(named, '.snoutdata', 'project.json'), 'utf8')), {
 		ref: 'b7kq2m9xt4rvz',
-		name: 'bamboo',
-		profile: 'solarpanda'
+		name: 'shop',
+		profile: 'acme'
 	});
-	assert.equal(findLink(named)?.profile, 'solarpanda');
+	assert.equal(findLink(named)?.profile, 'acme');
 
 	// Relinked as the default: the profile goes, so the folder no longer forces one.
-	writeLink(named, { ref: 'b7kq2m9xt4rvz', profile: 'solarpanda' }, 'default');
+	writeLink(named, { ref: 'b7kq2m9xt4rvz', profile: 'acme' }, 'default');
 	assert.deepEqual(JSON.parse(readFileSync(join(named, '.snoutdata', 'project.json'), 'utf8')), { ref: 'b7kq2m9xt4rvz' });
 	assert.equal(findLink(named)?.profile, undefined);
 });

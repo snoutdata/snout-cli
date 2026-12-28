@@ -12,17 +12,17 @@ import { checkUrl, jwksFromJson, jwksFromPem, outcomeLine, parseSigning, usableK
 test('the words and flags are checked before anything is read or sent', () => {
 	assert.deepEqual(parseSigning([], {}), { action: 'show' });
 	assert.deepEqual(parseSigning(['clear'], {}), { action: 'clear' });
-	assert.deepEqual(parseSigning(['set'], { jwksUrl: 'https://bamboo.example/.well-known/jwks.json', issuer: ' https://bamboo.example ' }), {
+	assert.deepEqual(parseSigning(['set'], { jwksUrl: 'https://acme.example/.well-known/jwks.json', issuer: ' https://acme.example ' }), {
 		action: 'set',
-		jwksUrl: 'https://bamboo.example/.well-known/jwks.json',
+		jwksUrl: 'https://acme.example/.well-known/jwks.json',
 		jwksFile: null,
 		pemFile: null,
 		kid: null,
-		issuer: 'https://bamboo.example',
+		issuer: 'https://acme.example',
 		audience: null
 	});
 	assert.throws(() => parseSigning(['set'], {}), UsageError);
-	assert.throws(() => parseSigning(['set'], { jwksUrl: 'http://bamboo.example/jwks' }), UsageError);
+	assert.throws(() => parseSigning(['set'], { jwksUrl: 'http://acme.example/jwks' }), UsageError);
 	assert.throws(() => parseSigning(['set'], { jwksFile: 'a.json', pemFile: 'a.pem' }), UsageError);
 	assert.throws(() => parseSigning(['set'], { jwksFile: 'a.json', kid: 'k' }), UsageError);
 	assert.throws(() => parseSigning(['clear'], { issuer: 'x' }), UsageError);
