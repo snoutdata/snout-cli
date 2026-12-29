@@ -114,6 +114,15 @@ test('what Google says went wrong is what the person is told', () => {
 	assert.deepEqual(bare, { kind: 'error', message: 'access_denied' });
 });
 
+test('a refusal the person can fix is said in our words, chosen by the code', () => {
+	const noEmail = readRedirect('/callback?error=invalid_request&error_code=email_address_not_provided&error_description=raw+words');
+	assert.ok(noEmail.kind === 'error' && /did not share an email address/.test(noEmail.message));
+	const unverified = readRedirect('/callback?error=access_denied&error_code=provider_email_needs_verification&error_description=raw+words');
+	assert.ok(unverified.kind === 'error' && /not verified yet/.test(unverified.message));
+	// Any other code keeps what the server said.
+	assert.deepEqual(readRedirect('/callback?error=x&error_code=user_banned&error_description=raw+words'), { kind: 'error', message: 'raw words' });
+});
+
 test('the page the browser is left on cannot be written by the redirect', () => {
 	// `detail` is whatever came back in the URL's error_description, so it is attacker-shaped
 	// input rendered into HTML on a page the person trusts.

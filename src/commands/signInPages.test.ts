@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chooserPage, codePage, donePage, failedPage } from './signInPages.js';
+import { CHATGPT_SIGN_IN, chooserPage, codePage, donePage, failedPage } from './signInPages.js';
 
 test('the sign-in page offers every way in, each carrying this run’s token', () => {
-	const html = chooserPage({ token: 'tok123', google: true });
+	const html = chooserPage({ token: 'tok123', google: true, chatGpt: true });
 	assert.match(html, /Continue with Google/);
 	assert.match(html, /Continue with GitHub/);
+	assert.match(html, /data-oai-siwc-button href="\/chatgpt\?t=tok123"[\s\S]*Continue with ChatGPT/);
 	assert.match(html, /Work email/);
 	assert.match(html, /href="\/google\?t=tok123"/);
 	assert.match(html, /href="\/github\?t=tok123"/);
 	assert.match(html, /name="t" value="tok123"/);
+	assert.equal(chooserPage({ token: 'x', google: true }).includes('ChatGPT'), CHATGPT_SIGN_IN);
 	// A build with no Google client offers no button that cannot work.
 	assert.ok(!chooserPage({ token: 'x', google: false }).includes('Continue with Google'));
 });

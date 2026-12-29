@@ -3,7 +3,7 @@
  *
  * The browser flow, PKCE, with a callback on loopback — the same shape `gh` uses, and for the same reasons: the password never reaches this process, the
  * code that comes back is useless without a verifier this process never sent anywhere,
- * and it works with Google and GitHub as well as email.
+ * and it works with Google, GitHub and ChatGPT as well as email.
  *
  * ## Google does not go through the auth server's redirect, and that is the whole of the 2026-09-07 fix
  *
@@ -221,6 +221,12 @@ export function googleAuthorizeUrl(parts: {
 	}).toString()}`;
 }
 
+/** The refusals a person can fix, in our words: the auth server's code picks the sentence. */
+const REFUSALS = new Map([
+	['email_address_not_provided', 'That account did not share an email address, and SnoutData needs one. Try again and allow the email, or choose another way to sign in.'],
+	['provider_email_needs_verification', 'The email address on that account is not verified yet. Verify it there and try again, or choose another way to sign in.']
+]);
+
 /**
  * What to do with a request that arrived on the loopback port.
  *
@@ -243,7 +249,7 @@ export function readRedirect(
 	}
 	const error = url.searchParams.get('error_description') ?? url.searchParams.get('error');
 	if (error) {
-		return { kind: 'error', message: error };
+		return { kind: 'error', message: REFUSALS.get(url.searchParams.get('error_code') ?? '') ?? error };
 	}
 	const code = url.searchParams.get('code');
 	if (!code) {
@@ -858,10 +864,10 @@ async function loginWithChooser(options: { timeoutMs?: number; noBrowser?: boole
 				response.writeHead(302, { Location: googleAuthorizeUrl({ redirectUri: base, challenge, hashedNonce: hashed, state, loginHint: options.email }) }).end();
 				return;
 			}
-			if (request.method === 'GET' && url.pathname === '/github' && ours) {
+			if (request.method === 'GET' && (url.pathname === '/github' || url.pathname === '/chatgpt') && ours) {
 				const { verifier, challenge } = pkcePair();
 				flow = { kind: 'pkce', verifier };
-				response.writeHead(302, { Location: await providerAuthorizeUrl('github', `${base}/callback`, challenge) }).end();
+				response.writeHead(302, { Location: await providerAuthorizeUrl(url.pathname.slice(1), `${base}/callback`, challenge) }).end();
 				return;
 			}
 			if (request.method === 'POST') {
@@ -1011,7 +1017,7 @@ async function signIn(options: {
 	if (!options.provider) {
 		return loginWithChooser(options);
 	}
-	// Google is the only provider with a native path. Anything else (GitHub today) has no ID
+	// Google is the only provider with a native path. Anything else (GitHub, ChatGPT) has no ID
 	// token to offer, so it keeps the auth server's redirect flow below.
 	const provider = options.provider;
 	if (provider === 'google') {
@@ -1029,10 +1035,14 @@ async function signIn(options: {
 	return exchangePkceCode(code, verifier);
 }
 
-/** The auth server's redirect flow for a named provider (GitHub), with PKCE and the account chooser. */
-async function providerAuthorizeUrl(provider: string, redirect: string, challenge: string): Promise<string> {
+/** What the auth server calls a provider a person knows by its product's name. */
+const PROVIDER_IDS = new Map([['chatgpt', 'openai']]);
+
+/** The auth server's redirect flow for a named provider (GitHub, ChatGPT), with PKCE and the account chooser. */
+export async function providerAuthorizeUrl(provider: string, redirect: string, challenge: string): Promise<string> {
 	const authorize = new URL(await browserUrl(ACCOUNTS_URL, identityRoute('/provider/start', '/authorize'), APP_KEY));
-	authorize.searchParams.set('provider', provider);
+	const id = PROVIDER_IDS.get(provider) ?? provider;
+	authorize.searchParams.set('provider', id);
 	authorize.searchParams.set('redirect_to', redirect);
 	authorize.searchParams.set('code_challenge', challenge);
 	authorize.searchParams.set('code_challenge_method', 's256');
@@ -1047,7 +1057,11 @@ async function providerAuthorizeUrl(provider: string, redirect: string, challeng
 	//
 	// The website has always done this (`prompt: 'select_account'`); the CLI did
 	// not, which is the whole difference in behaviour between them.
-	authorize.searchParams.set('prompt', 'select_account');
+	//
+	// ChatGPT is left out: OpenAI documents no such parameter.
+	if (id !== 'openai') {
+		authorize.searchParams.set('prompt', 'select_account');
+	}
 	return authorize.toString();
 }
 
