@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHATGPT_SIGN_IN, chooserPage, codePage, donePage, failedPage } from './signInPages.js';
+import { CHATGPT_SIGN_IN, CLAUDE_SIGN_IN, chooserPage, codePage, donePage, failedPage } from './signInPages.js';
 
 test('the sign-in page offers every way in, each carrying this run’s token', () => {
 	const html = chooserPage({ token: 'tok123', google: true, chatGpt: true });
@@ -14,6 +14,13 @@ test('the sign-in page offers every way in, each carrying this run’s token', (
 	assert.equal(chooserPage({ token: 'x', google: true }).includes('ChatGPT'), CHATGPT_SIGN_IN);
 	// A build with no Google client offers no button that cannot work.
 	assert.ok(!chooserPage({ token: 'x', google: false }).includes('Continue with Google'));
+});
+
+test('Claude is offered in Anthropic\'s own button, carrying this run\'s token, and only when switched on', () => {
+	const html = chooserPage({ token: 'tok123', google: true, claude: true });
+	assert.match(html, /<a class="claude-button" href="\/claude\?t=tok123"><svg[^>]*aria-hidden="true"><path fill="#D97757"[\s\S]*?<\/svg>Continue with Claude<\/a>/);
+	assert.ok(!chooserPage({ token: 'x', google: true, claude: false }).includes('href="/claude'));
+	assert.equal(chooserPage({ token: 'x', google: true }).includes('Continue with Claude'), CLAUDE_SIGN_IN);
 });
 
 test('nothing typed or sent back is written into a page as markup', () => {

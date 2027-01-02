@@ -864,7 +864,7 @@ async function loginWithChooser(options: { timeoutMs?: number; noBrowser?: boole
 				response.writeHead(302, { Location: googleAuthorizeUrl({ redirectUri: base, challenge, hashedNonce: hashed, state, loginHint: options.email }) }).end();
 				return;
 			}
-			if (request.method === 'GET' && (url.pathname === '/github' || url.pathname === '/chatgpt') && ours) {
+			if (request.method === 'GET' && (url.pathname === '/github' || url.pathname === '/chatgpt' || url.pathname === '/claude') && ours) {
 				const { verifier, challenge } = pkcePair();
 				flow = { kind: 'pkce', verifier };
 				response.writeHead(302, { Location: await providerAuthorizeUrl(url.pathname.slice(1), `${base}/callback`, challenge) }).end();
@@ -1038,7 +1038,7 @@ async function signIn(options: {
 /** What the auth server calls a provider a person knows by its product's name. */
 const PROVIDER_IDS = new Map([['chatgpt', 'openai']]);
 
-/** The auth server's redirect flow for a named provider (GitHub, ChatGPT), with PKCE and the account chooser. */
+/** The auth server's redirect flow for a named provider (GitHub, ChatGPT, Claude), with PKCE and the account chooser. */
 export async function providerAuthorizeUrl(provider: string, redirect: string, challenge: string): Promise<string> {
 	const authorize = new URL(await browserUrl(ACCOUNTS_URL, identityRoute('/provider/start', '/authorize'), APP_KEY));
 	const id = PROVIDER_IDS.get(provider) ?? provider;
@@ -1058,8 +1058,8 @@ export async function providerAuthorizeUrl(provider: string, redirect: string, c
 	// The website has always done this (`prompt: 'select_account'`); the CLI did
 	// not, which is the whole difference in behaviour between them.
 	//
-	// ChatGPT is left out: OpenAI documents no such parameter.
-	if (id !== 'openai') {
+	// ChatGPT and Claude are left out: OpenAI documents no such parameter, and Anthropic does not honour it.
+	if (id !== 'openai' && id !== 'claude') {
 		authorize.searchParams.set('prompt', 'select_account');
 	}
 	return authorize.toString();
